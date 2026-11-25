@@ -1,0 +1,13 @@
+using System;using System.IO;using System.Linq;using UnityEditor;using UnityEditor.Animations;using UnityEngine;
+[InitializeOnLoad] static class ExtendArenaMonkPreview {
+ static ExtendArenaMonkPreview(){EditorApplication.update+=Run;}
+ static void Run(){string req="Library/CulturalRoaming/extend-monk-preview.request";if(!File.Exists(req)||EditorApplication.isCompiling||EditorApplication.isPlaying)return;File.Delete(req);try{
+ const string root="Assets/CulturalRoaming/Chinese/chinese-warrior-monk/";var model=AssetDatabase.LoadAssetAtPath<GameObject>(root+"source/1.fbx");var controller=AssetDatabase.LoadAssetAtPath<AnimatorController>(root+"Arena Monk Preview.controller");if(!model||!controller)throw new Exception("Monk or preview controller missing");
+ Func<string,AnimationClip> clip=name=>AssetDatabase.LoadAllAssetsAtPath(root+"Animation/"+name+".fbx").OfType<AnimationClip>().FirstOrDefault(c=>c.name=="mixamo.com")??AssetDatabase.LoadAllAssetsAtPath(root+"Animation/"+name+".fbx").OfType<AnimationClip>().FirstOrDefault(c=>!c.name.StartsWith("__preview__")&&c.name!="Take 001");
+ var death=clip("Two Handed Sword Death");var up=clip("Standing Up");if(!death||!up)throw new Exception("New clips not imported");foreach(var c in new[]{death,up}){var paths=AnimationUtility.GetCurveBindings(c).Where(x=>x.type==typeof(Transform)).Select(x=>x.path).Distinct().ToArray();int missing=paths.Count(x=>model.transform.Find(x)==null);if(paths.Length==0||missing>0)throw new Exception(c.name+" incompatible bones: "+missing+"/"+paths.Length);}
+ var sm=controller.layers[0].stateMachine;var states=sm.states.Select(s=>s.state).ToArray();var attack=states.First(s=>s.name=="Attack preview");var original=states.First(s=>s.name=="Original animation");var fall=states.FirstOrDefault(s=>s.name=="Knockdown preview")??sm.AddState("Knockdown preview",new Vector3(1000,80));var stand=states.FirstOrDefault(s=>s.name=="Stand up preview")??sm.AddState("Stand up preview",new Vector3(1250,80));fall.motion=death;stand.motion=up;
+ foreach(var transition in attack.transitions)attack.RemoveTransition(transition);foreach(var transition in fall.transitions)fall.RemoveTransition(transition);foreach(var transition in stand.transitions)stand.RemoveTransition(transition);
+ foreach(var pair in new[]{(attack,fall),(fall,stand),(stand,original)}){var t=pair.Item1.AddTransition(pair.Item2);t.hasExitTime=true;t.exitTime=.98f;t.hasFixedDuration=true;t.duration=.12f;}
+ EditorUtility.SetDirty(controller);AssetDatabase.SaveAssets();File.WriteAllText(req+".result","PASS death="+death.length+"s stand="+up.length+"s; bone paths match; sequence original/walk/attack/knockdown/stand.");
+ }catch(Exception e){File.WriteAllText(req+".result","FAIL "+e);}}
+}

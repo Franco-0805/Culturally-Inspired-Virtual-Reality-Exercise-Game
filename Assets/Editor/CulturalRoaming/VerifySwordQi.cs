@@ -1,0 +1,33 @@
+using System;using System.IO;using System.Linq;using System.Reflection;using CulturalRoaming;using UnityEditor;using UnityEngine;using UnityEngine.XR.Interaction.Toolkit;
+[InitializeOnLoad] static class VerifySwordQi
+{
+ static readonly BindingFlags Flags=BindingFlags.Instance|BindingFlags.NonPublic;
+ static int step;static double start;static CulturalRoamingModule module;static ArenaDuel duel;static ArenaSwordInteraction sword;static SwordQiCombat qi;static XRDirectInteractor hand;static XRBaseController controller;static XRBaseControllerInteractor.InputTriggerType trigger;static float before;static GameObject wall;static string report;
+ static VerifySwordQi(){EditorApplication.update+=Tick;}
+ public static string Gestures()
+ {
+  int Replay(Vector2 a,Vector2 b,Vector2 c,Vector2 d,float strokeSeconds=.30f){var g=new CrossSlashGesture();int count=0;float t=0;Vector2 last=a;g.Sample(a,t);
+   void Move(Vector2 end,float duration){var from=last;int frames=Mathf.Max(1,Mathf.CeilToInt(duration/.02f));for(int i=1;i<=frames;i++){t+=duration/frames;last=Vector2.Lerp(from,end,i/(float)frames);if(g.Sample(last,t))count++;}}
+   Move(b,strokeSeconds);Move(b,.12f);Move(c,.22f);Move(c,.1f);Move(d,strokeSeconds);Move(d,.12f);return count;
+  }
+  var a=new Vector2(-.3f,.3f);var b=new Vector2(.3f,-.3f);var c=new Vector2(.3f,.3f);var d=new Vector2(-.3f,-.3f);
+  if(Replay(a,b,c,d)!=1)throw new Exception("X gesture not recognized exactly once");
+  if(Replay(a,d,c,b)!=0)throw new Exception("Vertical movements fired");
+  if(Replay(a,b,a,b)!=0)throw new Exception("Parallel slashes fired");
+  if(Replay(a,b,c,d,2f)!=0)throw new Exception("Slow movement fired");
+  if(Replay(a*.15f,b*.15f,c*.15f,d*.15f)!=0)throw new Exception("Small wrist jitter fired");
+  return "X accepted; vertical, parallel, slow and small movements rejected";
+ }
+ static void Tick(){const string p="Library/CulturalRoaming/verify-sword-qi.request";if(File.Exists(p)&&!EditorApplication.isPlaying&&!EditorApplication.isCompiling){File.Delete(p);step=0;report="";SessionState.SetBool("VerifySwordQi",true);EditorApplication.isPlaying=true;}
+ if(!SessionState.GetBool("VerifySwordQi",false)||!EditorApplication.isPlaying||EditorApplication.isCompiling)return;
+ try{
+ if(step==0){report=Gestures()+"; ";module=UnityEngine.Object.FindObjectOfType<CulturalRoamingModule>();duel=UnityEngine.Object.FindObjectOfType<ArenaDuel>();sword=UnityEngine.Object.FindObjectOfType<ArenaSwordInteraction>();qi=UnityEngine.Object.FindObjectOfType<SwordQiCombat>();if(!module||!duel||!sword||!qi)return;start=EditorApplication.timeSinceStartup;step=1;return;}
+ if(step==1&&EditorApplication.timeSinceStartup-start>1){module.SelectChinese();module.origin.MoveCameraToWorldLocation(module.gateThreshold.position+Vector3.up*1.65f);step=2;return;}
+ if(step==2&&module.InChinese&&!module.IsTravelling){module.ChineseGuide.Close();module.origin.MoveCameraToWorldLocation(new Vector3(551,8.05f,-36));hand=module.origin.GetComponentsInChildren<XRDirectInteractor>(true).First();controller=hand.xrController;trigger=hand.selectActionTrigger;var manager=UnityEngine.Object.FindObjectOfType<XRInteractionManager>();manager.SelectEnter((IXRSelectInteractor)hand,(IXRSelectInteractable)sword.Grab);start=EditorApplication.timeSinceStartup;step=3;return;}
+ if(step==3&&EditorApplication.timeSinceStartup-start>.7){if(!sword.Grab.isSelected||hand.selectActionTrigger!=XRBaseControllerInteractor.InputTriggerType.Toggle)throw new Exception("Sword dropped without held grip");report+="released grip retains sword; ";typeof(XRBaseController).GetField("m_SelectInteractionState",Flags).SetValue(controller,new InteractionState {active=true,activatedThisFrame=true,value=1});hand.PreprocessInteractor(XRInteractionUpdateOrder.UpdatePhase.Dynamic);if(hand.isSelectActive)throw new Exception("Second grip press did not toggle off");typeof(XRBaseController).GetField("m_SelectInteractionState",Flags).SetValue(controller,new InteractionState());start=EditorApplication.timeSinceStartup;step=4;return;}
+ if(step==4&&EditorApplication.timeSinceStartup-start>.3){if(sword.Grab.isSelected||hand.selectActionTrigger!=trigger)throw new Exception("Release did not restore normal grab mode");report+="second grip releases and restores interactor; ";var manager=UnityEngine.Object.FindObjectOfType<XRInteractionManager>();manager.SelectEnter((IXRSelectInteractor)hand,(IXRSelectInteractable)sword.Grab);duel.enabled=false;before=duel.MonkEnergy;var center=duel.OpponentBody.bounds.center;typeof(SwordQiCombat).GetMethod("Fire",Flags).Invoke(qi,new object[]{center+Vector3.right*3,Vector3.left,Vector3.up});int shots=qi.ShotsFired;if(shots!=1)throw new Exception("Projectile not launched");typeof(SwordQiCombat).GetMethod("Fire",Flags).Invoke(qi,new object[]{center+Vector3.right*3,Vector3.left,Vector3.up});if(qi.ShotsFired!=shots)throw new Exception("Cooldown allowed duplicate projectile");start=EditorApplication.timeSinceStartup;step=5;return;}
+ if(step==5&&EditorApplication.timeSinceStartup-start>.8){if(Mathf.Abs(duel.MonkEnergy-(before-18))>.01f)throw new Exception("Projectile failed to hit: "+duel.MonkEnergy+" / "+before);report+="ranged hit deals 18, cooldown blocks duplicate; ";var center=duel.OpponentBody.bounds.center;wall=new GameObject("Qi test wall");wall.transform.position=center+Vector3.right*1.5f;wall.AddComponent<BoxCollider>().size=new Vector3(.3f,2,2);Physics.SyncTransforms();typeof(SwordQiCombat).GetField("nextShot",Flags).SetValue(qi,Time.time-.1f);before=duel.MonkEnergy;typeof(SwordQiCombat).GetMethod("Fire",Flags).Invoke(qi,new object[]{center+Vector3.right*3,Vector3.left,Vector3.up});start=EditorApplication.timeSinceStartup;step=6;return;}
+ if(step==6&&EditorApplication.timeSinceStartup-start>.7){if(duel.MonkEnergy!=before)throw new Exception("Projectile passed through wall");UnityEngine.Object.Destroy(wall);report+="walls block Qi; ";duel.enabled=true;typeof(ArenaDuel).GetField("elapsed",Flags).SetValue(duel,59.99f);start=EditorApplication.timeSinceStartup;step=7;return;}
+ if(step==7&&EditorApplication.timeSinceStartup-start>4){if(duel.Active||sword.IsReturning||hand.selectActionTrigger!=trigger||Vector3.Distance(sword.Grab.transform.position,sword.HomePosition)>.05f)throw new Exception("Round cleanup failed");File.WriteAllText(p+".result","PASS: "+report+"round-end sword recall restores grip mode");SessionState.SetBool("VerifySwordQi",false);EditorApplication.isPlaying=false;}
+ }catch(Exception e){File.WriteAllText(p+".result","FAIL step "+step+": "+e+"\n"+report);SessionState.SetBool("VerifySwordQi",false);EditorApplication.isPlaying=false;}}
+}

@@ -1,0 +1,14 @@
+{
+  "title": "Village head",
+  "author": "Hipuff",
+  "source": "https://sketchfab.com/3d-models/village-head-600e821c90e74cc8ae1bb078609327f0",
+  "license": "CC-BY-4.0",
+  "modifications": [
+    "Normalized to 1.78 metres",
+    "Added 19-bone armature and skin weights",
+    "Exported FBX for runtime two-bone hand-position demonstrations"
+  ],
+  "triangles": 7582,
+  "bones": 19,
+  "unweightedVertices": 0
+}

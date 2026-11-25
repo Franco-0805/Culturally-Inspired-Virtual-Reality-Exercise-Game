@@ -1,0 +1,23 @@
+# Blender MTL File: 'Stone Tables of Ten Commandments Chinese 1(Sketchfab).blend'
+# Material Count: 2
+
+newmtl SVGMat.002
+Ns 323.999994
+Ka 1.000000 1.000000 1.000000
+Kd 0.000000 0.000000 0.000000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.000000
+d 1.000000
+illum 2
+
+newmtl Table_1
+Ns 1.113611
+Ka 1.000000 1.000000 1.000000
+Kd 0.018041 0.018041 0.018041
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.450000
+d 1.000000
+illum 2
+map_Kd /Volumes/128 GB.01/3D DESIGN.01/3D Christian Assets & Artwork.01/Ten Commandments_Kannada/materials/texture C1.png

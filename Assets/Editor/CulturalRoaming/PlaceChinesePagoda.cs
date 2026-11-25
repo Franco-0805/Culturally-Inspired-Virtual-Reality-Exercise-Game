@@ -1,0 +1,9 @@
+using System;
+using System.IO;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+[InitializeOnLoad] public static class PlaceChinesePagoda {
+ static PlaceChinesePagoda(){EditorApplication.update+=Run;}
+ static void Run(){string req="Library/CulturalRoaming/pagoda-place.request";if(!File.Exists(req)||EditorApplication.isCompiling||EditorApplication.isPlayingOrWillChangePlaymode)return;File.Delete(req);try{var root=GameObject.Find("Chinese Mountain - Layout Prototype");if(!root)throw new Exception("Chinese root missing");var prefab=AssetDatabase.LoadAssetAtPath<GameObject>("Assets/CulturalRoaming/Chinese/chinese-buddhist-pagoda/source/Pagoda.fbx");if(!prefab)throw new Exception("Pagoda FBX missing");var g=(GameObject)PrefabUtility.InstantiatePrefab(prefab);g.name="Chinese Buddhist Pagoda";g.transform.SetParent(root.transform,false);var rs=g.GetComponentsInChildren<Renderer>();if(rs.Length==0)throw new Exception("No renderers");var b=rs[0].bounds;foreach(var r in rs)b.Encapsulate(r.bounds);float s=12f/Mathf.Max(b.size.x,b.size.z);g.transform.localScale=Vector3.one*s;Physics.SyncTransforms();b=rs[0].bounds;foreach(var r in rs)b.Encapsulate(r.bounds);var terrain=root.GetComponentInChildren<Terrain>();var point=root.transform.TransformPoint(new Vector3(52,0,40));point.y=terrain.SampleHeight(point)+terrain.transform.position.y;g.transform.position+=new Vector3(point.x-b.center.x,point.y-b.min.y,point.z-b.center.z);foreach(var camera in g.GetComponentsInChildren<Camera>(true))camera.enabled=false;EditorSceneManager.MarkSceneDirty(root.scene);EditorSceneManager.SaveScene(root.scene);Selection.activeGameObject=g;SceneView.FrameLastActiveSceneView();File.WriteAllText("Library/CulturalRoaming/pagoda-place.result","OK bounds="+b.size+" scale="+s+" position="+g.transform.position);}catch(Exception e){File.WriteAllText("Library/CulturalRoaming/pagoda-place.result",e.ToString());Debug.LogException(e);}}
+}

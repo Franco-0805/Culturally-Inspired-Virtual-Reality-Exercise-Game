@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dca904fca557d47fb9fbc9355bd05742, type: 3}
+  m_Name: SilatPunchTrial
+  m_EditorClassIdentifier: 
+  displayName: Silat Punch Trial
+  provenance: 'Hand-authored Blender study inspired by Cikgu Shahril Silat: Tutorial
+    Silat : 5 Asas Tumbukan (https://www.youtube.com/watch?v=rgJ1eUJcoEQ). Draft
+    interpretation, not motion capture or certified instruction.'
+  animation: {fileID: 7400000, guid: 409f4c91b0896446887b611b146de48b, type: 2}
+  playbackSpeed: 1
+  cues:
+  - time: 0
+    title: GUARD
+    instruction: Mirror your coach. Keep your wrist straight and your other hand
+      guarding.
+  - time: 0.4
+    title: PREPARE
+    instruction: Settle your stance and prepare to turn.
+  - time: 1
+    title: TURN AND PUNCH
+    instruction: Turn your hips and shoulder together. Keep the elbow soft.
+  - time: 1.8
+    title: RETURN TO GUARD
+    instruction: Bring your fist back under control and regain your stance.
+  scoringStartTime: 0.4
+  scoringEndTime: 2.7

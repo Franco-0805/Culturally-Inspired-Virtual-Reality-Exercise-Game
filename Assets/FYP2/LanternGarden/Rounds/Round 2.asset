@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: edeff041cfc9549408035d9d5008eaae, type: 3}
+  m_Name: Round 2
+  m_EditorClassIdentifier: 
+  title:
+    english: Festival Explorer
+    chinese: "\u6587\u5316\u63A2\u7D22"
+  riddles:
+  - {fileID: 11400000, guid: 0014c87ed8845a04e82fd5f7cc8bd095, type: 2}
+  - {fileID: 11400000, guid: 2cb473a9f4a936b4189043e2e3526fe9, type: 2}
+  - {fileID: 11400000, guid: c965ea6b343e46d4f966888d9ff4f741, type: 2}

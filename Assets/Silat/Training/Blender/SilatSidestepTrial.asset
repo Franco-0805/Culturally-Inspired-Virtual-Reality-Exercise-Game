@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dca904fca557d47fb9fbc9355bd05742, type: 3}
+  m_Name: SilatSidestepTrial
+  m_EditorClassIdentifier: 
+  displayName: Blender Sidestep Trial
+  provenance: Blender-authored side-step / guard / recovery draft informed by Akademi
+    Penchak Malaysia https://www.youtube.com/watch?v=LNlYw5Q7ngM . Hand-authored
+    approximation, not motion capture or certified technique. Clothing intersection
+    remains a known preview limitation.
+  animation: {fileID: 7400000, guid: 320597c4b7eed49a6bff984a8007048a, type: 2}
+  playbackSpeed: 1
+  cues:
+  - time: 0
+    title: GUARD
+    instruction: Stand comfortably and prepare to follow.
+  - time: 0.4
+    title: SHIFT AND STEP
+    instruction: Shift weight, then step diagonally at a comfortable distance.
+  - time: 1.3
+    title: DEFEND
+    instruction: Let your hips and chest follow the step while your hands defend.
+  - time: 2.8
+    title: RECOVER
+    instruction: Return smoothly to your guard.
+  scoringStartTime: 0.4
+  scoringEndTime: 3.8

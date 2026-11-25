@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 23b24346166be7744beeb483728f3256, type: 3}
+  m_Name: Lantern 4
+  m_EditorClassIdentifier: 
+  riddleId: lantern_4
+  question:
+    english: I am a round pastry with a filling, shared at Mid-Autumn. What am I?
+    chinese: "\u5706\u5706\u7684\u7CD5\u70B9\uFF0C\u91CC\u9762\u6709\u9985\uFF0C\u4E2D\u79CB\u65F6\u4E0E\u4EBA\u5206\u4EAB\u3002\u6211\u662F\u4EC0\u4E48\uFF1F"
+  answers:
+  - english: A mooncake
+    chinese: "\u6708\u997C"
+  - english: A rice dumpling
+    chinese: "\u7CBD\u5B50"
+  - english: A noodle bowl
+    chinese: "\u9762\u6761"
+  correctAnswer: 0
+  fact:
+    english: Mooncakes are a signature food of Mid-Autumn. Their fillings come in
+      many varieties.
+    chinese: "\u6708\u997C\u662F\u4E2D\u79CB\u7684\u4EE3\u8868\u98DF\u7269\uFF0C\u9985\u6599\u6709\u8BB8\u591A\u79CD\u3002"
+  sourceUrl: https://www.tourism.gov.my/media/view/tanglung-tourism-fest

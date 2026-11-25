@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1716deb83badd9f44a188111b128223d, type: 3}
+  m_Name: Position 2
+  m_EditorClassIdentifier: 
+  title:
+    english: Hold a ball
+    chinese: "\u62B1\u7403\u624B\u4F4D"
+  instruction:
+    english: Keep the left hand above the right, as if holding a ball.
+    chinese: "\u5DE6\u624B\u5728\u4E0A\uFF0C\u53F3\u624B\u5728\u4E0B\uFF0C\u4EFF\u4F5B\u8F7B\u8F7B\u62B1\u7403\u3002"
+  fact:
+    english: Its practice brings movement together with breath and calm attention.
+    chinese: "\u592A\u6781\u7EC3\u4E60\u628A\u52A8\u4F5C\u3001\u547C\u5438\u4E0E\u5E73\u9759\u4E13\u6CE8\u7ED3\u5408\u8D77\u6765\u3002"
+  leftHand: {x: -0.1, y: -0.22, z: 0.4}
+  rightHand: {x: 0.1, y: -0.48, z: 0.4}
+  sourceUrl: https://ich.unesco.org/en/RL/tai-chi-chuan-00424

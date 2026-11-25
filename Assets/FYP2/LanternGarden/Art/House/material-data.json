@@ -1,0 +1,68 @@
+{
+  "materials": [
+    {
+      "name": "3.001",
+      "color": [
+        0.800000011920929,
+        0.800000011920929,
+        0.800000011920929,
+        1.0
+      ],
+      "baseMap": "rb_3_BaseColor.jpg",
+      "normalMap": "rb_3_Normal.jpg",
+      "roughnessMap": "rb_3_Roughness.jpg",
+      "metallicMap": "",
+      "alphaMap": "",
+      "packedAlbedo": "3_001-albedo.png",
+      "packedMetallic": "3_001-metal-smooth.png"
+    },
+    {
+      "name": "4.001",
+      "color": [
+        0.800000011920929,
+        0.800000011920929,
+        0.800000011920929,
+        1.0
+      ],
+      "baseMap": "rb_4_BaseColor.jpg",
+      "normalMap": "rb_4_Normal.jpg",
+      "roughnessMap": "rb_4_Roughness.jpg",
+      "metallicMap": "",
+      "alphaMap": "",
+      "packedAlbedo": "4_001-albedo.png",
+      "packedMetallic": "4_001-metal-smooth.png"
+    },
+    {
+      "name": "2.001",
+      "color": [
+        0.800000011920929,
+        0.800000011920929,
+        0.800000011920929,
+        1.0
+      ],
+      "baseMap": "rb_2_BaseColor.jpg",
+      "normalMap": "rb_2_Normal.jpg",
+      "roughnessMap": "rb_2_Roughness.jpg",
+      "metallicMap": "",
+      "alphaMap": "",
+      "packedAlbedo": "2_001-albedo.png",
+      "packedMetallic": "2_001-metal-smooth.png"
+    },
+    {
+      "name": "1.001",
+      "color": [
+        0.800000011920929,
+        0.800000011920929,
+        0.800000011920929,
+        1.0
+      ],
+      "baseMap": "rb_1_BaseColor.jpg",
+      "normalMap": "rb_1_Normal.jpg",
+      "roughnessMap": "rb_1_Roughness.jpg",
+      "metallicMap": "",
+      "alphaMap": "",
+      "packedAlbedo": "1_001-albedo.png",
+      "packedMetallic": "1_001-metal-smooth.png"
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dca904fca557d47fb9fbc9355bd05742, type: 3}
+  m_Name: SilatJurus1Study
+  m_EditorClassIdentifier: 
+  displayName: Silat Jurus 1
+  provenance: Approved hand-authored visual study based on Aktipis22, Tutorial Jurus
+    Tunggal IPSI | Jurus 1, https://www.youtube.com/watch?v=YkBll6QF1_s . Approximation
+    rather than motion capture or certified instruction. Ambiguous hand gestures
+    use a relaxed open palm. Clear fists retained. Baked for the existing coach skeleton,
+    with eased transitions and constrained wrists.
+  animation: {fileID: 7400000, guid: 560b6ac61fd88438aab1d8d248395728, type: 2}
+  playbackSpeed: 1
+  cues:
+  - time: 0
+    title: READY
+    instruction: Stand comfortably and prepare to mirror your coach.
+  - time: 1.3
+    title: RAISE GUARD
+    instruction: Raise your guard gently and settle into your stance.
+  - time: 3
+    title: FIST AND PALM GUARD
+    instruction: Hold one fist near face level and support the guard with the other
+      palm.
+  - time: 5.5
+    title: KNEE LIFT
+    instruction: Follow the arm movement while keeping your balance.
+  - time: 7.2
+    title: DOUBLE PALM
+    instruction: Extend both palms clearly in front of you. Keep your elbows relaxed.
+  - time: 9
+    title: CROSS GUARD
+    instruction: Draw your arms into the crossed guard and shift your weight gently.
+  - time: 11.5
+    title: LOW FIST GUARD
+    instruction: Bring both fists down in front of your waist as the coach lifts
+      a knee.
+  - time: 15.2
+    title: CHANGE SUPPORT
+    instruction: Settle both feet before changing your supporting leg.
+  - time: 16.4
+    title: PALM GUARD
+    instruction: Keep one open palm near your chest and the other hand low.
+  - time: 18.5
+    title: TURN AND PUNCH
+    instruction: Turn with your coach, extend the fist, and keep the other hand in
+      guard.
+  - time: 21.6
+    title: SIDE PALM
+    instruction: Open the lead hand into a palm while settling into a wider stance.
+  - time: 24.2
+    title: RETURN TO STANDING
+    instruction: Rise gently, lower your hands, and return to a relaxed stance.

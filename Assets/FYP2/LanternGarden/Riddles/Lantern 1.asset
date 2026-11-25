@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 23b24346166be7744beeb483728f3256, type: 3}
+  m_Name: Lantern 1
+  m_EditorClassIdentifier: 
+  riddleId: lantern_1
+  question:
+    english: I have a face and two hands, but I cannot smile or clap. What am I?
+    chinese: "\u6709\u8138\u4E0D\u4F1A\u7B11\uFF0C\u6709\u624B\u4E0D\u4F1A\u62CD\u3002\u731C\u4E00\u4EF6\u7269\u54C1\u3002"
+  answers:
+  - english: A lantern
+    chinese: "\u706F\u7B3C"
+  - english: A clock
+    chinese: "\u65F6\u949F"
+  - english: A fan
+    chinese: "\u6247\u5B50"
+  correctAnswer: 1
+  fact:
+    english: Lantern riddles turn a festival decoration into a shared puzzle. Heritage
+      celebrations in Southeast Asia also include riddle-solving activities.
+    chinese: "\u706F\u8C1C\u8BA9\u8282\u65E5\u88C5\u9970\u53D8\u6210\u5927\u5BB6\u5171\u540C\u53C2\u4E0E\u7684\u8C1C\u9898\u3002\u4E1C\u5357\u4E9A\u7684\u6587\u5316\u5E86\u5178\u4E2D\uFF0C\u4E5F\u80FD\u89C1\u5230\u731C\u706F\u8C1C\u6D3B\u52A8\u3002"
+  sourceUrl: https://www.roots.gov.sg/-/media/Roots/Images/resources/publications/i-love-museums/2014-jul-sep-ilm-guide.pdf

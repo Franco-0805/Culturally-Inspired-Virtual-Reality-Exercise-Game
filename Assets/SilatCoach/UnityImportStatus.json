@@ -1,0 +1,23 @@
+{
+    "success": true,
+    "avatarValid": true,
+    "avatarHuman": true,
+    "prefab": "Assets/SilatCoach/Generated/SilatCoach.prefab",
+    "pipeline": "Built-in",
+    "error": "",
+    "meshCount": 7,
+    "triangleCount": 145128,
+    "materials": [
+        "Coach_Hair_Mat: Standard",
+        "Coach_GreyHair_Mat: Standard",
+        "Coach_Cloth_Mat: Standard",
+        "Coach_Eyes_Mat: Standard",
+        "Coach_Skin_Mat: Standard",
+        "Coach_Songket_Mat: Standard",
+        "Coach_Metal_Mat: Standard",
+        "Coach_Embroidery_Mat: Standard"
+    ],
+    "animationClips": [
+        "Silat_Ready_Idle / 3s"
+    ]
+}

@@ -1,0 +1,11 @@
+{
+  "title": "Chinese Building Wall",
+  "author": "Free poly",
+  "source": "https://www.blenderkit.com/asset-gallery-detail/a9096e48-c281-498a-ace7-d00ce49b9251/",
+  "license": "cc_zero",
+  "free": true,
+  "licenseUrl": "https://www.blenderkit.com/docs/licenses/",
+  "originalTriangles": 652510,
+  "exportedTriangles": 104401,
+  "modifications": "Normalize scale, export FBX and 1K PBR maps; simplify house mesh"
+}

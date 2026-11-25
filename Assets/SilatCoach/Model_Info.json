@@ -1,0 +1,108 @@
+{
+  "name": "Silat Coach \u2014 realistic revision",
+  "units": "meters",
+  "barefoot_height_m": 1.78,
+  "rest_pose": "T-pose",
+  "bones": 64,
+  "animation": {
+    "name": "Silat_Ready_Idle",
+    "frame_start": 1,
+    "frame_end": 91,
+    "fps": 30
+  },
+  "meshes": [
+    {
+      "name": "Coach_Skin",
+      "vertices": 39293,
+      "triangles": 78304,
+      "materials": [
+        "Coach_Skin_Mat"
+      ],
+      "unweighted_vertices": 0,
+      "max_influences": 4,
+      "has_uv": true
+    },
+    {
+      "name": "Coach_Clothing",
+      "vertices": 22682,
+      "triangles": 45312,
+      "materials": [
+        "Coach_Cloth_Mat"
+      ],
+      "unweighted_vertices": 0,
+      "max_influences": 3,
+      "has_uv": true
+    },
+    {
+      "name": "Coach_Songket_Tanjak",
+      "vertices": 1340,
+      "triangles": 2636,
+      "materials": [
+        "Coach_Songket_Mat"
+      ],
+      "unweighted_vertices": 0,
+      "max_influences": 2,
+      "has_uv": true
+    },
+    {
+      "name": "Coach_Trim",
+      "vertices": 1828,
+      "triangles": 3592,
+      "materials": [
+        "Coach_Metal_Mat",
+        "Coach_Embroidery_Mat"
+      ],
+      "unweighted_vertices": 0,
+      "max_influences": 1,
+      "has_uv": true
+    },
+    {
+      "name": "Coach_Eyes",
+      "vertices": 2162,
+      "triangles": 4240,
+      "materials": [
+        "Coach_Eyes_Mat"
+      ],
+      "unweighted_vertices": 0,
+      "max_influences": 1,
+      "has_uv": true
+    },
+    {
+      "name": "Coach_Eyebrows",
+      "vertices": 1848,
+      "triangles": 924,
+      "materials": [
+        "Coach_Hair_Mat"
+      ],
+      "unweighted_vertices": 0,
+      "max_influences": 1,
+      "has_uv": false
+    },
+    {
+      "name": "Coach_Beard",
+      "vertices": 15180,
+      "triangles": 10120,
+      "materials": [
+        "Coach_Hair_Mat",
+        "Coach_GreyHair_Mat"
+      ],
+      "unweighted_vertices": 0,
+      "max_influences": 1,
+      "has_uv": false
+    }
+  ],
+  "triangles": 145128,
+  "validation": {
+    "unity_editor": "Not tested in Unity Editor. Standard FBX; Humanoid import instructions included.",
+    "roundtrip": {
+      "passed": true,
+      "meshes": 7,
+      "armatures": 1,
+      "bones": 64,
+      "triangles": 145128,
+      "unweighted_vertices": 0,
+      "missing_textures": 0,
+      "animation_present": true
+    }
+  }
+}

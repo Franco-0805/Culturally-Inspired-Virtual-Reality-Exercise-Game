@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1716deb83badd9f44a188111b128223d, type: 3}
+  m_Name: Position 1
+  m_EditorClassIdentifier: 
+  title:
+    english: Hands forward
+    chinese: "\u53CC\u624B\u524D\u4E3E"
+  instruction:
+    english: Move both hands forward, with relaxed elbows.
+    chinese: "\u53CC\u624B\u5411\u524D\uFF0C\u624B\u8098\u81EA\u7136\u653E\u677E\u3002"
+  fact:
+    english: Taijiquan is associated with relaxed, circular movements.
+    chinese: "\u592A\u6781\u62F3\u7684\u7279\u70B9\u5305\u62EC\u653E\u677E\u800C\u5706\u8F6C\u7684\u52A8\u4F5C\u3002"
+  leftHand: {x: -0.18, y: -0.3, z: 0.48}
+  rightHand: {x: 0.18, y: -0.3, z: 0.48}
+  sourceUrl: https://ich.unesco.org/en/RL/tai-chi-chuan-00424

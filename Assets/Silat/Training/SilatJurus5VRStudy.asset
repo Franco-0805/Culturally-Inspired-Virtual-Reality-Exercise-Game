@@ -1,0 +1,66 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dca904fca557d47fb9fbc9355bd05742, type: 3}
+  m_Name: SilatJurus5VRStudy
+  m_EditorClassIdentifier: 
+  displayName: Silat Jurus 5 VR
+  provenance: User-approved larger-knee-range Jurus 5 VR visual study of https://www.youtube.com/watch?v=tHZvw4P4OcI
+    approximately 2:00-2:21. Coordinated pelvis, torso, hand targets and alternating
+    steps; larger stance depth; ambiguous hands use palms. Rhythm informed by https://www.youtube.com/watch?v=INzM6ON_8F0
+    . 26-second coaching timing with staggered body/hand arrival. Hand-authored approximation,
+    not mocap or certified instruction.
+  animation: {fileID: 7400000, guid: 9e3bc850ff07c4f4fa641b536dd4d139, type: 2}
+  playbackSpeed: 1
+  cues:
+  - time: 0
+    title: READY
+    instruction: Stand comfortably and prepare to mirror your coach.
+  - time: 0.86999995
+    title: PALM GUARD
+    instruction: Settle into your stance and raise one palm with your body turn.
+  - time: 2.2777777
+    title: STEP AND LOW PALM
+    instruction: Shift your weight, step, and guide one palm forward with the other
+      low.
+  - time: 4.3722224
+    title: FORWARD GUARD
+    instruction: Keep the hand movement connected to your hips and chest.
+  - time: 5.6684213
+    title: HIGH PALM
+    instruction: Rise gently with the high palm guard.
+  - time: 6.9799995
+    title: LOW FIST STANCE
+    instruction: Bend your knees comfortably and lower one fist as you settle.
+  - time: 8.565
+    title: OUTWARD PALM
+    instruction: Turn your body and extend the outward palm together.
+  - time: 9.880769
+    title: CHANGE SUPPORT
+    instruction: Step smoothly and transfer your weight before turning.
+  - time: 11.985713
+    title: HIGH AND LOW GUARD
+    instruction: Lower into a comfortable lunge with one high and one low guard.
+  - time: 13.768966
+    title: RISE AND REACH
+    instruction: Rise smoothly and bring your palms forward.
+  - time: 15.777271
+    title: LEVEL PALM
+    instruction: Bring one hand to the waist and extend the other palm with your
+      turn.
+  - time: 17.483871
+    title: LOW PALM FINISH
+    instruction: Lower into your comfortable stance and turn the forward palm upward.
+  - time: 21.457144
+    title: RETURN TO STANDING
+    instruction: Rise slowly, lower your hands, and return to a relaxed stance.
+  scoringStartTime: 0.86999995
+  scoringEndTime: 21.457144

@@ -1,0 +1,35 @@
+{
+  "materials": [
+    {
+      "doubleSided": true,
+      "emissiveFactor": [
+        0.2610518292682927,
+        0.2610518292682927,
+        0.2610518292682927
+      ],
+      "emissiveTexture": {
+        "index": 0
+      },
+      "name": "bonsai_4",
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 0
+        },
+        "metallicFactor": 0.0,
+        "roughnessFactor": 0.41634908536585363
+      }
+    }
+  ],
+  "textures": [
+    {
+      "sampler": 0,
+      "source": 0
+    }
+  ],
+  "images": [
+    {
+      "bufferView": 4,
+      "mimeType": "image/jpeg"
+    }
+  ]
+}

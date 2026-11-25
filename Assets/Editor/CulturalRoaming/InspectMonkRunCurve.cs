@@ -1,0 +1,5 @@
+using System;using System.IO;using System.Text;using UnityEditor;using UnityEngine;
+[InitializeOnLoad] static class InspectMonkRunCurve{
+ static InspectMonkRunCurve(){EditorApplication.update+=Run;}
+ static void Run(){const string p="Library/CulturalRoaming/inspect-monk-run.request";if(!File.Exists(p)||EditorApplication.isCompiling||EditorApplication.isPlaying)return;File.Delete(p);try{var c=AssetDatabase.LoadAssetAtPath<AnimationClip>("Assets/Resources/ArenaCombat/Run.anim");var b=new StringBuilder();foreach(var x in AnimationUtility.GetCurveBindings(c)){if(x.path.Split('/').Length>2)continue;var curve=AnimationUtility.GetEditorCurve(c,x);float min=float.MaxValue,max=float.MinValue;for(int i=0;i<=70;i++){float v=curve.Evaluate(c.length*i/70f);min=Mathf.Min(min,v);max=Mathf.Max(max,v);}b.AppendLine(x.path+" "+x.propertyName+" start="+curve.Evaluate(0)+" end="+curve.Evaluate(c.length)+" range="+(max-min));}File.WriteAllText(p+".result",b.ToString());}catch(Exception e){File.WriteAllText(p+".result","FAIL "+e);}}
+}

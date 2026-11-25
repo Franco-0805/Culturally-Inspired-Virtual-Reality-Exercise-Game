@@ -1,0 +1,74 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dca904fca557d47fb9fbc9355bd05742, type: 3}
+  m_Name: SilatJurus3VRStudy
+  m_EditorClassIdentifier: 
+  displayName: Silat Jurus 3 VR
+  provenance: VR-adapted hand-authored study of Jurus 3, https://www.youtube.com/watch?v=tHZvw4P4OcI
+    starting at 1:16. High kicks reduced; seated extension replaced with a standing
+    low lunge as approved. Ambiguous gestures use open palms. Baked for the existing
+    coach with constrained wrists and eased motion; not motion capture or certified
+    instruction.
+  animation: {fileID: 7400000, guid: 1f60becd68c9645c68a77f595d40242e, type: 2}
+  playbackSpeed: 1
+  cues:
+  - time: 0
+    title: READY
+    instruction: Stand comfortably and prepare to mirror your coach.
+  - time: 1.3
+    title: LOW LUNGE AND OPEN GUARD
+    instruction: Settle into a comfortable lunge and open your arms.
+  - time: 4.3
+    title: DIAGONAL GUARD
+    instruction: Rise gently and lift the diagonal guard.
+  - time: 6.3
+    title: CROSS GUARD
+    instruction: Bring your forearms into a clear crossed guard.
+  - time: 8
+    title: HIGH PALM GUARD
+    instruction: Raise your open palms with relaxed wrists.
+  - time: 9.7
+    title: OUTWARD PALM
+    instruction: Extend the outward palm without locking your elbow.
+  - time: 11.3
+    title: TURN TO FRONT
+    instruction: Turn smoothly toward the front.
+  - time: 12.5
+    title: KNEE LIFT
+    instruction: Keep your balance and follow the hand positions.
+  - time: 14.8
+    title: LOW KICK
+    instruction: Keep the kick low and comfortable; stepping is also fine.
+  - time: 15.9
+    title: STEP DOWN
+    instruction: Place your foot down before shifting weight.
+  - time: 16.7
+    title: WIDE STANCE
+    instruction: Widen your stance comfortably and sweep your arms.
+  - time: 18.1
+    title: FIST AND PALM GUARD
+    instruction: Hold one fist near your face and the opposite palm in guard.
+  - time: 19.4
+    title: KNEE LIFT
+    instruction: Lift only as high as comfortable and maintain balance.
+  - time: 20.6
+    title: LOW KICK
+    instruction: Extend a controlled low kick or take a small step.
+  - time: 21.5
+    title: STEP DOWN AND TURN
+    instruction: Set your foot down and turn with control.
+  - time: 23
+    title: LOW LUNGE FINISH
+    instruction: Use a comfortable standing lunge and lift your palm.
+  - time: 27.2
+    title: RETURN TO STANDING
+    instruction: Rise slowly and lower your hands to a relaxed stance.

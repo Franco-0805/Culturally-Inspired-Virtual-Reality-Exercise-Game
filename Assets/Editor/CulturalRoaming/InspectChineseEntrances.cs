@@ -1,0 +1,5 @@
+using System;using System.IO;using System.Text;using UnityEditor;using UnityEngine;
+[InitializeOnLoad] static class InspectChineseEntrances{
+ static InspectChineseEntrances(){EditorApplication.update+=Run;}
+ static void Run(){const string p="Library/CulturalRoaming/inspect-chinese-entrances.request";if(!File.Exists(p)||EditorApplication.isPlaying||EditorApplication.isCompiling)return;File.Delete(p);var s=new StringBuilder();foreach(var n in new[]{"Courtyard","HZ116","Low Big House","House with entrance","Vegetarian Refectory","Chinese_Building_Colored","Ancient Chinese Arena","Portrait Frame","231117_Cold Noodles","chinese_commode (1)"}){var g=GameObject.Find(n);if(!g){s.AppendLine(n+" missing");continue;}s.AppendLine(n+" pos="+g.transform.position+" rot="+g.transform.eulerAngles+" parent="+g.transform.parent?.name);var rs=g.GetComponentsInChildren<Renderer>();if(rs.Length>0){var b=rs[0].bounds;foreach(var r in rs)b.Encapsulate(r.bounds);s.AppendLine("bounds="+b);} }File.WriteAllText(p+".result",s.ToString());}
+}

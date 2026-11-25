@@ -1,0 +1,39 @@
+# Unity local and generated files
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+
+# Local version control and IDE state
+/.plastic/
+.vs/
+.idea/
+.gradle/
+*.csproj
+*.sln
+*.suo
+*.user
+*.userprefs
+*.private
+*.private.meta
+.DS_Store
+Thumbs.db
+
+# Local exports and backups
+/Artifacts/
+/output/
+/.fyp_template_build/
+/Documentation/FYP2/Before*
+*.blend[0-9]
+*.apk
+*.aab
+
+# Signing credentials
+*.keystore
+*.jks
+*.p12

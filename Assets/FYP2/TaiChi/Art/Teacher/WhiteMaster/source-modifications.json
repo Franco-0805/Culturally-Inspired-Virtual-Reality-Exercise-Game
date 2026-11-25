@@ -1,0 +1,19 @@
+{
+  "source": "Hipuff Village head, CC BY 4.0",
+  "counts": {
+    "skinFaces": 4278,
+    "whiteClothFaces": 3304
+  },
+  "cutHeight": 1.645,
+  "cutLoops": [
+    66
+  ],
+  "foreheadSamples": 58,
+  "scalpUV": [
+    1.9691717624664307,
+    0.8192676305770874
+  ],
+  "triangles": 8224,
+  "bones": 19,
+  "unweighted": 0
+}

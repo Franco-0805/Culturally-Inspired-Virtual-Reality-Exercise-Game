@@ -1,0 +1,11 @@
+{
+  "title": "Traditional Red Chinese Lantern",
+  "author": "Scarit Editz",
+  "source": "https://www.blenderkit.com/asset-gallery-detail/77ddbb28-4f8b-4fd6-bf2e-e8baf61bccab/",
+  "license": "royalty_free",
+  "free": true,
+  "licenseUrl": "https://www.blenderkit.com/docs/licenses/",
+  "originalTriangles": 11662,
+  "exportedTriangles": 11662,
+  "modifications": "Normalize scale, export FBX and 1K PBR maps"
+}

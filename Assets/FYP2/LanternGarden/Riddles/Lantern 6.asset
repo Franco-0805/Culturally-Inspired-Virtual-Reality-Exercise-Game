@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 23b24346166be7744beeb483728f3256, type: 3}
+  m_Name: Lantern 6
+  m_EditorClassIdentifier: 
+  riddleId: lantern_6
+  question:
+    english: Families share mooncakes on lunar month eight, day fifteen. Which festival
+      is this?
+    chinese: "\u5BB6\u4EBA\u5728\u519C\u5386\u516B\u6708\u5341\u4E94\u5206\u4EAB\u6708\u997C\u3002\u8FD9\u662F\u4EC0\u4E48\u8282\u65E5\uFF1F"
+  answers:
+  - english: Chinese New Year
+    chinese: "\u6625\u8282"
+  - english: Dragon Boat Festival
+    chinese: "\u7AEF\u5348\u8282"
+  - english: Mid-Autumn Festival
+    chinese: "\u4E2D\u79CB\u8282"
+  correctAnswer: 2
+  fact:
+    english: Mid-Autumn is observed on the fifteenth day of the eighth lunar month.
+    chinese: "\u4E2D\u79CB\u8282\u7684\u65E5\u671F\u662F\u519C\u5386\u516B\u6708\u5341\u4E94\u3002"
+  sourceUrl: https://www.tourism.gov.my/media/view/tanglung-tourism-fest

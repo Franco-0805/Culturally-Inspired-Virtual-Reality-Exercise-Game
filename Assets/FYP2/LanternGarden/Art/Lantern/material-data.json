@@ -1,0 +1,20 @@
+{
+  "materials": [
+    {
+      "name": "Chinese Lantern",
+      "color": [
+        0.800000011920929,
+        0.800000011920929,
+        0.800000011920929,
+        1.0
+      ],
+      "baseMap": "Chinese Lantern_BaseColor.jpg",
+      "normalMap": "Chinese Lantern_Normal.jpg",
+      "roughnessMap": "Chinese Lantern_Roughness.jpg",
+      "metallicMap": "Chinese Lantern_Metallic.jpg",
+      "alphaMap": "Chinese Lantern_Alpha.jpg",
+      "packedAlbedo": "Chinese_Lantern-albedo.png",
+      "packedMetallic": "Chinese_Lantern-metal-smooth.png"
+    }
+  ]
+}

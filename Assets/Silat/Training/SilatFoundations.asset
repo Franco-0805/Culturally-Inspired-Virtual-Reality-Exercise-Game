@@ -1,0 +1,59 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dca904fca557d47fb9fbc9355bd05742, type: 3}
+  m_Name: SilatFoundations
+  m_EditorClassIdentifier: 
+  displayName: Silat Foundations
+  provenance: 'Hand-authored prototype inspired by basic Silat stances, open-hand
+    deflections and salutation. Not motion capture, not a certified traditional jurus.
+    Cultural reference: Akademi Penchak Malaysia, Tutorial Silat / Bunga Silat, https://www.youtube.com/watch?v=6Fdq9irf0ig
+    . This animation does not reproduce that tutorial. Review with a qualified Malay
+    Silat instructor before teaching or claiming style authenticity.'
+  animation: {fileID: 7400000, guid: 2cc9a75d078144cd394f4366a543a79f, type: 2}
+  playbackSpeed: 0.8
+  cues:
+  - time: 0
+    title: OPENING
+    instruction: Bring your palms together gently in front of your chest.
+  - time: 3
+    title: LOW GUARD
+    instruction: Set a wide, low stance. Hold a curved lead hand and a closed rear
+      fist.
+  - time: 6
+    title: LEFT DEFLECTION
+    instruction: Step and turn left. Sweep with an open palm; keep the other hand
+      in a fist by your chest.
+  - time: 9
+    title: RESET GUARD
+    instruction: Shift your weight back to center. Shape the lead hand into a relaxed
+      claw.
+  - time: 11
+    title: RIGHT DEFLECTION
+    instruction: Step and turn right. Sweep with an open palm; guard your chest with
+      a fist.
+  - time: 14
+    title: RESET GUARD
+    instruction: Return to the wide stance. Keep one curved hand and one closed fist.
+  - time: 16
+    title: LEFT PALM EXTENSION
+    instruction: Turn your waist and extend the left palm. Keep the rear hand closed
+      in guard.
+  - time: 19
+    title: RESET GUARD
+    instruction: Draw the extended hand back and settle your weight.
+  - time: 20
+    title: RIGHT PALM EXTENSION
+    instruction: Turn your waist and extend the right palm. Keep the rear hand closed
+      in guard.
+  - time: 23
+    title: CLOSING
+    instruction: Rise gently. Bring your palms together, then return to ready.

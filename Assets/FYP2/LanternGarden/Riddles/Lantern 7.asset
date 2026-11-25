@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 23b24346166be7744beeb483728f3256, type: 3}
+  m_Name: Lantern 7
+  m_EditorClassIdentifier: 
+  riddleId: lantern_7
+  question:
+    english: A visitor wants a Mid-Autumn evening. Which pair of activities best
+      fits?
+    chinese: "\u6E38\u5BA2\u60F3\u4F53\u9A8C\u4E2D\u79CB\u4E4B\u591C\uFF0C\u54EA\u4E00\u7EC4\u6D3B\u52A8\u6700\u5408\u9002\uFF1F"
+  answers:
+  - english: Row a boat and fly a kite
+    chinese: "\u5212\u8239\u4E0E\u653E\u98CE\u7B5D"
+  - english: Share mooncakes and carry lanterns
+    chinese: "\u5206\u4EAB\u6708\u997C\u4E0E\u63D0\u706F\u591C\u6E38"
+  - english: Beat a drum and build a snowman
+    chinese: "\u51FB\u9F13\u4E0E\u5806\u96EA\u4EBA"
+  correctAnswer: 1
+  fact:
+    english: Mid-Autumn combines festival food and lantern activities, creating opportunities
+      to gather together.
+    chinese: "\u4E2D\u79CB\u628A\u8282\u65E5\u98DF\u7269\u4E0E\u706F\u7B3C\u6D3B\u52A8\u7ED3\u5408\u8D77\u6765\uFF0C\u8BA9\u5927\u5BB6\u6709\u673A\u4F1A\u76F8\u805A\u3002"
+  sourceUrl: https://www.tourism.gov.my/media/view/tanglung-tourism-fest

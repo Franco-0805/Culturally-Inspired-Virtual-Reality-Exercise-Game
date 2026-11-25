@@ -1,0 +1,9 @@
+newmtl FanMaterial0
+Kd 1 1 1
+map_Kd FanColor0.png
+newmtl FanMaterial1
+Kd 1 1 1
+map_Kd FanColor1.png
+newmtl FanMaterial2
+Kd 1 1 1
+map_Kd FanColor2.png
