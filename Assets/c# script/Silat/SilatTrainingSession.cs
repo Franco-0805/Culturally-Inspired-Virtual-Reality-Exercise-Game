@@ -25,7 +25,7 @@ namespace Silat
         public bool IsRunning => CurrentStage == Stage.Demonstration || CurrentStage == Stage.Countdown || CurrentStage == Stage.Calibrating || CurrentStage == Stage.Following;
         public bool Available => routine && routine.animation && station && station.coach;
         float countdown;
-        float playerHeight=1.65f, armScale=1f, heightScale=1f, coachArmLength=.65f, playerArmLength=.65f;
+        float playerHeight=1.65f, armScale=1f, heightScale=1f, coachArmLength=.65f;
         float heightSum,spanSum; int heightSamples,spanSamples;
         bool measuredSpan;
         float accuracySeconds,syncSeconds,scoredSeconds;
@@ -35,9 +35,13 @@ namespace Silat
         public float LastCoverage { get; private set; }
         public bool MeasuredArmSpan => measuredSpan;
         bool focused = true;
+        bool sampledBareHands, scoredBareHands, scoredControllers;
         Vector3 anchor;
         Quaternion facing;
         Transform coachHead, coachLeft, coachRight;
+        SilatCoachHand coachLeftHand, coachRightHand;
+        SilatGuidanceHand leftGuide, rightGuide;
+        SilatOffscreenHandCue leftEdgeCue, rightEdgeCue;
         Vector3 previousTargetLeft, previousTargetRight, previousPlayerLeft, previousPlayerRight;
         float previousSampleTime;
         float accuracyTotal, syncTotal;
@@ -46,7 +50,15 @@ namespace Silat
         string historySessionId, historyProfileId;
         public bool SuppressScoreHistory { get; set; }
 
-        public void SetFocus(bool value) { focused = value; }
+        public void SetFocus(bool value)
+        {
+            focused = value;
+            if (!value)
+            {
+                previousSampleTime = 0;
+                HideTargets();
+            }
+        }
         public void ResetTraining()
         {
             CurrentStage = Stage.Unavailable;
@@ -57,7 +69,9 @@ namespace Silat
             if (!Available) return;
             CurrentStage = Stage.Ready;
             station.buttonLabel.text = "START TRAINING";
-            station.instruction.text = $"Warm-up complete. Watch {routine.displayName}, then mirror your coach.";
+            station.instruction.text = station.UsesBareHands
+                ? "Warm-up complete. Look at a training button and pinch to select it."
+                : $"Warm-up complete. Watch {routine.displayName}, then mirror your coach.";
         }
         public bool TryBegin()
         {
@@ -70,22 +84,26 @@ namespace Silat
                 try { historyProfileId = LocalGameDatabase.ActiveProfile.id; }
                 catch (Exception ex) { Debug.LogWarning("Silat player profile could not be loaded: " + ex.GetType().Name); }
             }
-            anchor = station.practiceArea?station.practiceArea.Anchor(station.head.position.y):station.head.position;
-            facing = station.practiceArea?station.practiceArea.Facing:Quaternion.Euler(0, station.head.eulerAngles.y, 0);
+            playerHeight=1.65f;armScale=heightScale=1;
+            SetPracticeFrame();
             station.coach.StopForTransition();
             var animator = station.coach.GetComponent<Animator>();
             coachHead = animator.GetBoneTransform(HumanBodyBones.Head);
             coachLeft = animator.GetBoneTransform(HumanBodyBones.LeftHand);
             coachRight = animator.GetBoneTransform(HumanBodyBones.RightHand);
+            coachLeftHand = new SilatCoachHand(animator, true);
+            coachRightHand = new SilatCoachHand(animator, false);
+            SetUpGuidanceHands();
             practiceIndex=0;
             previousSampleTime = 0;
             accuracySeconds=syncSeconds=scoredSeconds=0;
             heightSum=spanSum=0;heightSamples=spanSamples=0;measuredSpan=false;
             LastAccuracy=LastSynchronization=LastCoverage=0;
             coachArmLength=(Vector3.Distance(animator.GetBoneTransform(HumanBodyBones.LeftUpperArm).position,animator.GetBoneTransform(HumanBodyBones.LeftLowerArm).position)+Vector3.Distance(animator.GetBoneTransform(HumanBodyBones.LeftLowerArm).position,coachLeft.position)+Vector3.Distance(animator.GetBoneTransform(HumanBodyBones.RightUpperArm).position,animator.GetBoneTransform(HumanBodyBones.RightLowerArm).position)+Vector3.Distance(animator.GetBoneTransform(HumanBodyBones.RightLowerArm).position,coachRight.position))*.5f;
-            playerHeight=1.65f;playerArmLength=.65f;armScale=heightScale=1;
             accuracyTotal = syncTotal = 0;
             accuracySamples = 0;
+            scoredBareHands = scoredControllers = false;
+            sampledBareHands = station.UsesBareHands;
             resultsPanel = station.GetComponentInChildren<SilatResultsPanel>(true);
             station.startButton.gameObject.SetActive(false);
             HideTargets();
@@ -96,7 +114,7 @@ namespace Silat
         }
         void PlayRoutine()
         {
-            station.coach.PlayClip(ActiveRoutine.animation, ActiveRoutine.playbackSpeed);
+            station.coach.PlayRoutine(ActiveRoutine);
             station.coach.Paused = !focused;
         }
         void Update()
@@ -123,8 +141,9 @@ namespace Silat
                 station.title.text = Mathf.Max(1, Mathf.CeilToInt(countdown)).ToString();
                 if (countdown > 0) return;
                 CurrentStage = Stage.Following;
-                anchor=station.practiceArea?station.practiceArea.Anchor(station.head.position.y):station.head.position;
-                facing=station.practiceArea?station.practiceArea.Facing:Quaternion.Euler(0,station.head.eulerAngles.y,0);
+                station.leftTarget.ResetBurst();
+                station.rightTarget.ResetBurst();
+                SetPracticeFrame();
                 previousSampleTime=0;
                 PlayRoutine();
             }
@@ -139,6 +158,7 @@ namespace Silat
             if (CurrentStage == Stage.Demonstration)
             {
                 CurrentStage = Stage.Calibrating;
+                station.coach.PlayCalibrationIdle(coachHead);
                 countdown = 4;
                 station.title.text = "CALIBRATE";
                 station.instruction.text = "Your turn. Mirror your coach at a comfortable pace.";
@@ -159,12 +179,16 @@ namespace Silat
             LastAccuracy=accuracy;LastSynchronization=synchronization;LastCoverage=coverage;
             bool usable=coverage>=.6f&&accuracySeconds>=1f;
             bool saveFailed = usable && !SuppressScoreHistory && !SaveScore(total, accuracy, syncSeconds > 0 ? (float?)synchronization : null, coverage);
+            string scoreScope = scoredBareHands ? (scoredControllers
+                ? "Mixed input. Shape scored in bare-hand mode."
+                : "Hand shape and position.") : "Controller-position estimate.";
             if (resultsPanel)
-                resultsPanel.Show(total, accuracy, synchronization, usable?accuracySamples:0, coverage, syncSeconds>0, measuredSpan, saveFailed);
+                resultsPanel.Show(total, accuracy, synchronization, usable?accuracySamples:0, coverage,
+                    syncSeconds>0, measuredSpan, saveFailed, scoreScope);
             else
             {
                 station.title.text = "SESSION COMPLETE";
-                station.instruction.text = usable ? $"Score {total:0} / 100   Accuracy {accuracy:0}%   Sync {(syncSeconds>0?synchronization.ToString("0")+"%":"N/A")}\nHand-position estimate. Tracking coverage {coverage:P0}." : "Insufficient tracking data for a reliable score. Please try again.";
+                station.instruction.text = usable ? $"Score {total:0} / 100   Accuracy {accuracy:0}%   Sync {(syncSeconds>0?synchronization.ToString("0")+"%":"N/A")}\n{scoreScope} Tracking coverage {coverage:P0}." : "Insufficient tracking data for a reliable score. Please try again.";
                 station.progressLabel.text = "ROUTINE FINISHED  /  100%";
                 station.buttonLabel.text = "PRACTISE AGAIN";
                 station.startButton.gameObject.SetActive(true);
@@ -218,10 +242,59 @@ namespace Silat
             if (CurrentStage != Stage.Following || !focused || !coachHead || !coachLeft || !coachRight) return;
             if(station.practiceArea&&station.practiceArea.IsPaused){previousSampleTime=0;HideTargets();return;}
             // Face-to-face mirror: coach's right hand guides the player's left.
-            Place(station.leftTarget, coachRight, station.LeftHandPosition);
-            Place(station.rightTarget, coachLeft, station.RightHandPosition);
-            if(!TrackingValid())station.progressLabel.text="TRACKING LOST / Bring both hands into view";
-            SamplePerformance();
+            bool bareHands = station.UsesBareHands;
+            if (sampledBareHands != bareHands)
+            {
+                sampledBareHands = bareHands;
+                previousSampleTime = 0;
+                HideTargets();
+            }
+            bool tracking = TrackingValid();
+            SilatHandSample left = station.BareHand(true), right = station.BareHand(false);
+            bool jointsAvailable = !bareHands || (left.HasFingers && right.HasFingers);
+            bool canScore = tracking && jointsAvailable;
+            bool leftMatch = Place(station.leftTarget, coachRightHand,
+                station.LeftHandPosition, left, bareHands, canScore, leftGuide != null);
+            bool rightMatch = Place(station.rightTarget, coachLeftHand,
+                station.RightHandPosition, right, bareHands, canScore, rightGuide != null);
+            ShowGuidanceHands(canScore);
+            if (!canScore) station.progressLabel.text = bareHands
+                ? "TRACKING LOST / Show both hands and fingers"
+                : "TRACKING LOST / Bring both hands into view";
+            SamplePerformance(canScore, bareHands, leftMatch, rightMatch);
+        }
+
+        void SetUpGuidanceHands()
+        {
+            if (leftGuide != null || rightGuide != null) return;
+            var shader = Resources.Load<Shader>("SilatGuidanceHand");
+            foreach (var skin in station.coach.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                if (skin.name != "Coach_Skin") continue;
+                leftGuide = SilatGuidanceHand.Create(skin, shader, true);
+                rightGuide = SilatGuidanceHand.Create(skin, shader, false);
+                var camera = station.head.GetComponent<Camera>();
+                if (camera && leftGuide != null)
+                    leftEdgeCue = new SilatOffscreenHandCue(camera, station.leftTarget.color, "Left hand edge cue", playerLeft: true);
+                if (camera && rightGuide != null)
+                    rightEdgeCue = new SilatOffscreenHandCue(camera, station.rightTarget.color, "Right hand edge cue");
+                break;
+            }
+        }
+
+        void ShowGuidanceHands(bool tracked)
+        {
+            if (leftGuide == null && rightGuide == null) return;
+            station.HideControllerCursors(true);
+            var coach = station.coach.transform;
+            var coachFrame = Matrix4x4.TRS(coach.position, coach.rotation, Vector3.one);
+            var practiceFrame = Matrix4x4.TRS(anchor, facing, new Vector3(-armScale, heightScale, armScale));
+            Matrix4x4 mirror = practiceFrame * coachFrame.inverse;
+            Matrix4x4 normal = mirror.inverse.transpose;
+            leftGuide?.Show(mirror, normal, station.leftTarget.transform.position, station.leftTarget.GuidanceTint(tracked));
+            rightGuide?.Show(mirror, normal, station.rightTarget.transform.position, station.rightTarget.GuidanceTint(tracked));
+            leftEdgeCue?.Update(station.leftTarget.transform.position);
+            rightEdgeCue?.Update(station.rightTarget.transform.position);
         }
         bool TrackingValid()
         {
@@ -230,15 +303,16 @@ namespace Silat
             bool headTracked=headDevice.TryGetFeatureValue(UnityEngine.XR.CommonUsages.isTracked,out bool value)&&value;
             var inputHead=UnityEngine.InputSystem.InputSystem.GetDevice<UnityEngine.InputSystem.XR.XRHMD>();
             headTracked=headTracked||(inputHead!=null&&inputHead.isTracked.isPressed);
-            return headTracked&&station.ControllerTracked(true)&&station.ControllerTracked(false);
+            return headTracked && station.HandTracked(true) && station.HandTracked(false);
         }
         void CollectCalibration()
         {
             if(!TrackingValid())return;
             var origin=station.head.GetComponentInParent<XROrigin>();
             if(origin){float h=station.head.position.y-origin.transform.position.y;if(h>=1.05f&&h<=2.2f){heightSum+=h;heightSamples++;}}
-            Vector3 l=Quaternion.Inverse(facing)*(station.leftController.transform.position-station.head.position);
-            Vector3 r=Quaternion.Inverse(facing)*(station.rightController.transform.position-station.head.position);
+            bool bareHands = station.UsesBareHands;
+            Vector3 l=Quaternion.Inverse(facing)*((bareHands ? station.LeftHandPosition : station.leftController.transform.position)-station.head.position);
+            Vector3 r=Quaternion.Inverse(facing)*((bareHands ? station.RightHandPosition : station.rightController.transform.position)-station.head.position);
             float span=Vector3.Distance(l,r);
             // Accept extended arms, not the normal forward controller resting pose.
             if(l.x<-.4f&&r.x>.4f&&Mathf.Abs(l.z-r.z)<.25f&&Mathf.Abs(l.z)<.35f&&Mathf.Abs(r.z)<.35f&&Mathf.Abs(l.y-r.y)<.15f
@@ -251,14 +325,25 @@ namespace Silat
             measuredSpan=spanSamples>=10;
             float shoulderWidth=playerHeight*.23f;
             float arm=measuredSpan?(spanSum/spanSamples-shoulderWidth)*.5f:playerHeight*.36f;
-            playerArmLength=Mathf.Clamp(arm,.45f,.8f);
             armScale=Mathf.Clamp(arm/Mathf.Max(.3f,coachArmLength),.65f,1.35f);
             // Eye-height ratio aligns hand heights without requiring full-body trackers.
             var origin=station.coach.transform;
             float coachEyeHeight=Mathf.Abs(coachHead.position.y-origin.position.y);
             heightScale=Mathf.Clamp(playerHeight/Mathf.Max(1f,coachEyeHeight),.7f,1.3f);
         }
-        void SamplePerformance()
+        void SetPracticeFrame()
+        {
+            if (station.practiceArea)
+            {
+                anchor = station.practiceArea.transform.position;
+                facing = station.practiceArea.Facing;
+                return;
+            }
+            anchor = station.head.position - Vector3.up * playerHeight;
+            facing = Quaternion.Euler(0, station.head.eulerAngles.y, 0);
+        }
+
+        void SamplePerformance(bool tracked, bool bareHands, bool leftMatch, bool rightMatch)
         {
             Vector2 window=ActiveRoutine.ScoringWindow;
             float clipTime=station.coach.ClipTime;
@@ -266,7 +351,7 @@ namespace Silat
             float frameDt=Time.deltaTime;
             if(frameDt<=0)return;
             scoredSeconds+=frameDt;
-            if(!TrackingValid()){previousSampleTime=0;return;}
+            if(!tracked){previousSampleTime=0;return;}
             Vector3 targetL=station.leftTarget.transform.position,targetR=station.rightTarget.transform.position;
             Vector3 playerL=station.LeftHandPosition,playerR=station.RightHandPosition;
             // Fixed practice frame: head turns and leaning cannot move the guides
@@ -287,35 +372,72 @@ namespace Silat
             float smooth=1f-Mathf.Exp(-dt/.05f);
             filteredCoachLeft=Vector3.Lerp(filteredCoachLeft,targetL,smooth);filteredCoachRight=Vector3.Lerp(filteredCoachRight,targetR,smooth);
             filteredPlayerLeft=Vector3.Lerp(filteredPlayerLeft,playerL,smooth);filteredPlayerRight=Vector3.Lerp(filteredPlayerRight,playerR,smooth);
-            float accuracy=(SilatPerformanceMath.PositionScore(Vector3.Distance(filteredPlayerLeft,filteredCoachLeft))+SilatPerformanceMath.PositionScore(Vector3.Distance(filteredPlayerRight,filteredCoachRight)))*50f;
+            if (bareHands) scoredBareHands = true;
+            else scoredControllers = true;
+
+            float leftAccuracy = ScoreHandPosition(Vector3.Distance(filteredPlayerLeft,filteredCoachLeft), leftMatch);
+            float rightAccuracy = ScoreHandPosition(Vector3.Distance(filteredPlayerRight,filteredCoachRight), rightMatch);
+            float accuracy = (leftAccuracy + rightAccuracy) * 50f;
             accuracyTotal+=accuracy*dt;accuracySeconds+=dt;accuracySamples++;
             float sum=0;int moving=0;
-            if(SilatPerformanceMath.VelocityScore((filteredCoachLeft-previousTargetLeft)/dt,(filteredPlayerLeft-previousPlayerLeft)/dt,out float left)){sum+=left;moving++;}
-            if(SilatPerformanceMath.VelocityScore((filteredCoachRight-previousTargetRight)/dt,(filteredPlayerRight-previousPlayerRight)/dt,out float right)){sum+=right;moving++;}
+            if(SilatPerformanceMath.VelocityScore((filteredCoachLeft-previousTargetLeft)/dt,(filteredPlayerLeft-previousPlayerLeft)/dt,out float left)){sum+=MatchedCredit(left,leftMatch);moving++;}
+            if(SilatPerformanceMath.VelocityScore((filteredCoachRight-previousTargetRight)/dt,(filteredPlayerRight-previousPlayerRight)/dt,out float right)){sum+=MatchedCredit(right,rightMatch);moving++;}
             if(moving>0){syncTotal+=sum/moving*100f*dt;syncSeconds+=dt;}
             previousTargetLeft=filteredCoachLeft;previousTargetRight=filteredCoachRight;
             previousPlayerLeft=filteredPlayerLeft;previousPlayerRight=filteredPlayerRight;
         }
-        public Vector3 GetGuidePosition(bool left) => GuidePosition(left?coachRight:coachLeft);
-        Vector3 GuidePosition(Transform hand)
+        static float ScoreHandPosition(float distance, bool match) => MatchedCredit(SilatPerformanceMath.PositionScore(distance), match);
+        static float MatchedCredit(float score, bool match) => match ? score : 0f;
+
+        public Vector3 GetGuidePosition(bool left) => GuidePosition(left ? coachRightHand : coachLeftHand);
+        Vector3 GuidePosition(SilatCoachHand hand)
         {
-            Vector3 offset=station.coach.transform.InverseTransformDirection(hand.position-coachHead.position);
-            // Fixed mat-relative workspace. The guide never chases a leaning head.
-            Vector3 reach=SilatPerformanceMath.FrontReach(new Vector3(-offset.x*armScale,offset.y*heightScale,offset.z*armScale),playerArmLength);
-            return anchor+facing*reach;
+            // Keep the palm's full trajectory, including the coach's weight shifts and turns.
+            // The two floor frames stay fixed while their occupants move.
+            var coachFrame = station.coach.transform;
+            Vector3 offset = coachFrame.InverseTransformDirection(hand.PalmPosition - coachFrame.position);
+            return anchor + facing * SilatPerformanceMath.MirrorHandOffset(offset, armScale, heightScale);
         }
-        void Place(SilatReticleGraphic target,Transform hand,Vector3 controller)
+        bool Place(SilatReticleGraphic target, SilatCoachHand hand, Vector3 playerPosition,
+            SilatHandSample sample, bool bareHands, bool tracked, bool showGuide)
         {
+            Vector3 position = GuidePosition(hand);
+            SilatHandShape expected = hand.ReadShape();
+            Vector3 fromEye = position - station.head.position;
+            Quaternion faceCamera = fromEye.sqrMagnitude > .0001f
+                ? Quaternion.LookRotation(fromEye, facing * Vector3.up) : facing;
+            target.transform.SetPositionAndRotation(position, faceCamera);
             target.gameObject.SetActive(true);
-            target.transform.SetPositionAndRotation(GuidePosition(hand),facing);
-            target.CheckContact(controller,TrackingValid(),contactRadius);
+            target.SetGuidanceMeshVisible(showGuide);
+            target.SetHandCue(expected);
+            if (!bareHands)
+            {
+                target.CheckContact(playerPosition, tracked, contactRadius);
+                return true; // Controller scores retain the existing continuous position and timing.
+            }
+            bool inRange = (playerPosition - position).sqrMagnitude <= contactRadius * contactRadius;
+            bool matches = tracked && SilatHandPose.Matches(sample, expected, position, contactRadius);
+            target.SetBareHandFeedback(tracked, inRange, matches);
+            return matches;
         }
         void HideTargets()
         {
+            leftGuide?.Hide();
+            rightGuide?.Hide();
+            leftEdgeCue?.Hide();
+            rightEdgeCue?.Hide();
             if (!station) return;
+            station.HideControllerCursors(false);
             if (station.leftTarget) station.leftTarget.gameObject.SetActive(false);
             if (station.rightTarget) station.rightTarget.gameObject.SetActive(false);
         }
         void OnDisable() { ResetTraining(); }
+        void OnDestroy()
+        {
+            leftGuide?.Dispose();
+            rightGuide?.Dispose();
+            leftEdgeCue?.Dispose();
+            rightEdgeCue?.Dispose();
+        }
     }
 }

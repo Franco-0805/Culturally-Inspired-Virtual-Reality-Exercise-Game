@@ -26,6 +26,9 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes_dst/Silat scene.unity
     guid: 3423a215864d6f3409ce52d75f9dacd3
+  - enabled: 1
+    path: Assets/Scenes_dst/Cultural Roaming.unity
+    guid: f0b7fc5fbfeb94651826593aa2b8b6ae
   m_configObjects:
     com.unity.xr.management.loader_settings: {fileID: 11400000, guid: a4cb42cca8cad4a47813a16dbb560fc2, type: 2}
     com.unity.xr.openxr.settings4: {fileID: 11400000, guid: d636c566252024607a83f33ea9e02735, type: 2}

@@ -1,21 +1,37 @@
-using System.Linq;
 using TMPro;
 using UnityEngine;
-using UnityEngine.InputSystem;
-using UnityEngine.XR;
 using UnityEngine.UI;
-using UnityEngine.XR.Interaction.Toolkit;
+
 namespace CulturalRoaming {
 [DefaultExecutionOrder(11000)]
 public sealed class GuidedPrayerPresentation:MonoBehaviour {
- CulturalRoamingModule module; PrayerMatArea mat; Transform offset; Vector3 savedPosition; Quaternion savedRotation;
- TMP_Text label; TMP_Text exitHint; SalahRecitation recitation; Image panelBackground; Transform panel; Behaviour[] controls; bool[] states; Transform[] hands; Vector3[] handPositions; Quaternion[] handRotations;
- float dwell,elapsed; bool active,latched,lastStart,lastExit,dismissed; int step=-1;
+ CulturalRoamingModule module;
+ PrayerMatArea mat;
+ TMP_Text label, exitHint;
+ SalahRecitation recitation;
+ Image panelBackground;
+ Transform panel;
+ readonly PrayerPracticeInput input = new PrayerPracticeInput();
+ Transform demonstration, leftWrist, rightWrist;
+ Material demonstrationMaterial;
+ ControllerHandVisuals visuals;
+ Renderer[] leftMeshes, rightMeshes;
+ MaterialPropertyBlock feedback;
+ static readonly int Aligned = Shader.PropertyToID("_Aligned");
+ const float EntryRadius = .24f, ExitRadius = .28f, HoldSeconds = .30f;
+ const int RukukStep = 2;
+ const float RukukHoldSeconds = .22f;
+ bool leftAligned, rightAligned;
+ Vector3 standingEye, facing;
+ float poseSeconds, bodyScale;
+ bool active, dismissed;
+ int step=-1;
  readonly string[] titles={"1. Takbir","2. Qiyam","3. Rukuk","4. Iktidal","5. Sujud pertama","6. Duduk antara dua sujud","7. Sujud kedua","8. Kembali berdiri"};
- readonly string[] descriptions={"Angkat kedua-dua tangan dan ucapkan Allahu Akbar.","Berdiri dengan tenang dan baca Al-Fatihah.","Tunduk dan letakkan tangan pada lutut.","Bangun semula dan berdiri tegak.","Letakkan dahi, tangan, lutut dan hujung jari kaki di tempat sujud.","Duduk dengan tenang di antara dua sujud.","Lakukan sujud sekali lagi dengan tenang.","Bangun untuk meneruskan rakaat berikutnya."};
+ const string SujudInstructions = "Bengkokkan lutut dan pandang ke bawah.\nIkut posisi tangan panduan.";
+ readonly string[] descriptions={"Angkat kedua-dua tangan dan ucapkan Allahu Akbar.","Berdiri dengan tenang dan baca Al-Fatihah.","Tangan pada lutut. Tunduk atau rendahkan badan.","Bangun semula dan berdiri tegak.",SujudInstructions,"Angkat pandangan dan kekal rendah seperti duduk.",SujudInstructions,"Bangun untuk meneruskan rakaat berikutnya."};
  public bool IsActive => active;
  public void Initialize(CulturalRoamingModule owner){module=owner;}
- void Start(){mat=module.malayArea.GetComponentInChildren<PrayerMatArea>(true);offset=module.origin.CameraFloorOffsetObject.transform;
+ void Start(){mat=module.malayArea.GetComponentInChildren<PrayerMatArea>(true);
   BuildPanel();
  }
 
@@ -25,7 +41,7 @@ public sealed class GuidedPrayerPresentation:MonoBehaviour {
     var rect = (RectTransform)go.transform;
     panel = rect;
     panel.SetParent(transform, false);
-    panel.localScale = Vector3.one * .00165f;
+    panel.localScale = Vector3.one * .00103f;
     rect.sizeDelta = new Vector2(660, 426);
     var canvas = go.GetComponent<Canvas>();
     canvas.renderMode = RenderMode.WorldSpace;
@@ -33,12 +49,18 @@ public sealed class GuidedPrayerPresentation:MonoBehaviour {
 
     panelBackground = SalahRecitation.AddRect(rect, "Prayer card", Vector2.zero, rect.sizeDelta)
         .gameObject.AddComponent<Image>();
-    panelBackground.color = new Color(.025f, .08f, .075f, .96f);
+    panelBackground.color = new Color(.012f, .025f, .036f, .98f);
     panelBackground.raycastTarget = false;
+    var trim = SalahRecitation.AddRect(panelBackground.transform, "Gold trim", Vector2.zero, new Vector2(104, 3));
+    trim.anchorMin = trim.anchorMax = new Vector2(.5f, 1f);
+    trim.anchoredPosition = new Vector2(0, -8);
+    var gold = trim.gameObject.AddComponent<Image>();
+    gold.color = new Color(.83f, .66f, .37f, .95f);
+    gold.raycastTarget = false;
     label = MakeLabel(rect, "Movement", new Vector2(0, 118), new Vector2(604, 86), 26);
     recitation = new SalahRecitation(rect, new Vector2(0, -57));
-    exitHint = MakeLabel(rect, "Exit", new Vector2(0, -198), new Vector2(600, 26), 19);
-    exitHint.text = "B / Esc: Keluar";
+    exitHint = MakeLabel(rect, "Exit", new Vector2(0, -194), new Vector2(604, 30), 22);
+    exitHint.fontWeight = FontWeight.SemiBold;
     go.SetActive(false);
  }
 
@@ -47,7 +69,7 @@ public sealed class GuidedPrayerPresentation:MonoBehaviour {
     var label = SalahRecitation.AddRect(parent, name, position, size).gameObject.AddComponent<TextMeshProUGUI>();
     label.fontSize = fontSize;
     label.alignment = TextAlignmentOptions.Center;
-    label.color = new Color(1, .94f, .75f);
+    label.color = new Color(1f, .98f, .92f);
     label.raycastTarget = false;
     return label;
  }
@@ -59,7 +81,7 @@ public sealed class GuidedPrayerPresentation:MonoBehaviour {
     panelBackground.rectTransform.sizeDelta = new Vector2(660, 194);
     label.rectTransform.anchoredPosition = Vector2.zero;
     label.rectTransform.sizeDelta = new Vector2(604, 174);
-    label.text = "Panduan pergerakan solat\n<size=23>Berdiri dalam saf dan hadap arah kiblat.\nA / P: Mula     B / Esc: Keluar\nIni ialah demonstrasi pembelajaran satu rakaat.</size>";
+    label.text = "Panduan pergerakan solat\n<size=23>Berdiri dalam saf dan hadap arah kiblat.\nA / P: Mula     B / Esc: Keluar\nIkut panduan dan lakukan sendiri satu rakaat.</size>";
     panel.gameObject.SetActive(true);
  }
 
@@ -72,51 +94,248 @@ public sealed class GuidedPrayerPresentation:MonoBehaviour {
 
  void ShowStep(int next)
  {
+    ResetAlignment();
     step = next;
     label.rectTransform.anchoredPosition = new Vector2(0, 118);
     label.rectTransform.sizeDelta = new Vector2(604, 86);
     panelBackground.rectTransform.sizeDelta = new Vector2(660, 426);
-    label.text = $"<b>{titles[step]}</b>\n<size=20>{descriptions[step]}</size>";
+    label.text = $"<color=#F3D692><b>{titles[step]}</b></color>\n<size=24>{descriptions[step]}</size>";
     recitation.Show(Recitations[step]);
     exitHint.gameObject.SetActive(true);
     panel.gameObject.SetActive(true);
  }
- void Update(){if(!module||!mat||!label)return; bool start=false,exit=false;var right=InputDevices.GetDeviceAtXRNode(XRNode.RightHand);right.TryGetFeatureValue(UnityEngine.XR.CommonUsages.primaryButton,out start);right.TryGetFeatureValue(UnityEngine.XR.CommonUsages.secondaryButton,out exit);bool begin=start&&!lastStart;bool cancel=exit&&!lastExit;lastStart=start;lastExit=exit;
- if(Keyboard.current!=null){begin|=Keyboard.current.pKey.wasPressedThisFrame;cancel|=Keyboard.current.escapeKey.wasPressedThisFrame;}
- if(!module.InMalay||module.IsTravelling){if(active)Finish();panel.gameObject.SetActive(false);dwell=0;return;}
- if(active){if(cancel){Finish();return;}elapsed+=Time.unscaledDeltaTime;int next=Mathf.FloorToInt(elapsed/5f);if(next>=titles.Length){CompletePrayer();return;}if(step!=next)ShowStep(next);return;}
- if(!mat.PlayerOnMat){dwell=0;latched=false;dismissed=false;panel.gameObject.SetActive(false);return;}dwell+=Time.deltaTime;if(dwell<4)return;if(latched){if(cancel)dismissed=true;panel.gameObject.SetActive(!dismissed);if(begin)Begin();return;}ShowPrompt();if(begin)Begin();}
- public void Begin(){if(active||!module||!module.InMalay||!mat||!offset)return;savedPosition=offset.localPosition;savedRotation=offset.localRotation;controls=module.origin.GetComponentsInChildren<Behaviour>(true).Where(x=>x is ContinuousMoveProviderBase||x is ContinuousTurnProviderBase||x is SnapTurnProviderBase||x is XRBaseInteractor).Concat(module.GetComponents<Behaviour>().Where(x=>x is MalayPlayerGravity)).ToArray();states=controls.Select(x=>x.enabled).ToArray();foreach(var x in controls)x.enabled=false;
- if(mat.QiblaForward != Vector3.zero) module.origin.MatchOriginUpCameraForward(Vector3.up, mat.QiblaForward);
- hands=module.origin.GetComponentsInChildren<Transform>(true).Where(x=>x.name=="Left Virtual Hand"||x.name=="Right Virtual Hand").ToArray();handPositions=hands.Select(x=>x.localPosition).ToArray();handRotations=hands.Select(x=>x.localRotation).ToArray();active=true;latched=true;dismissed=false;elapsed=0;ShowStep(0);mat.GuidedPrayerActive=true;}
- void LateUpdate(){if(!label)return;var camera=module.origin.Camera.transform;if(active){float[] pitches={0,0,35,0,55,10,55,0};int s=Mathf.Clamp(Mathf.FloorToInt(elapsed/5f),0,7);int prev=Mathf.Max(0,s-1);float t=Mathf.SmoothStep(0,1,Mathf.Clamp01((elapsed%5)/2));offset.localPosition=savedPosition;offset.localRotation=savedRotation;var eyePosition=camera.position;offset.localRotation=savedRotation*Quaternion.Euler(Mathf.Lerp(pitches[prev],pitches[s],t),0,0);offset.position+=eyePosition-camera.position;
- var forward=mat.QiblaForward;
- if(forward == Vector3.zero) forward=Vector3.ProjectOnPlane(camera.forward,Vector3.up).normalized;
- var yaw=Quaternion.LookRotation(forward,Vector3.up);
- for(int i=0;i<hands.Length;i++){bool left=hands[i].name.StartsWith("Left");
- Vector3 fromPosition,toPosition;Quaternion fromRotation,toRotation;
- HandPose(prev,left,out fromPosition,out fromRotation);HandPose(s,left,out toPosition,out toRotation);
- hands[i].position=camera.position+yaw*Vector3.Lerp(fromPosition,toPosition,t);
- hands[i].rotation=yaw*Quaternion.Slerp(fromRotation,toRotation,t);}}
-
- if(panel.gameObject.activeSelf){panel.position=camera.position+camera.forward*1.4f+camera.up*.18f;panel.rotation=Quaternion.LookRotation(panel.position-camera.position,Vector3.up);}}
- // Positions are relative to the eye and yaw, independent of the guided head tilt.
- void HandPose(int stage,bool left,out Vector3 position,out Quaternion rotation){
- float side=left?-1f:1f;
- switch(stage){
- case 0: position=new Vector3(side*.28f,-.12f,.2f);rotation=Quaternion.Euler(-75,side*-12,side*8);break;
- case 1: position=new Vector3(left?-.035f:.035f,left?-.43f:-.39f,left?.29f:.26f);rotation=Quaternion.Euler(0,left?65:-65,left?15:-15);break;
- case 2: position=new Vector3(side*.19f,-.72f,.43f);rotation=Quaternion.Euler(65,0,side*8);break;
- case 4:case 6: position=new Vector3(side*.23f,-.68f,.55f);rotation=Quaternion.Euler(80,side*-8,0);break;
- case 5: position=new Vector3(side*.17f,-.61f,.3f);rotation=Quaternion.Euler(60,0,side*5);break;
- default: position=new Vector3(side*.29f,-.62f,.12f);rotation=Quaternion.Euler(25,0,side*12);break;
- }}
- void CompletePrayer(){
- Finish();
- var guide=module.malayArea.GetComponentInChildren<PrayerGuideNpc>(true);
- if(guide)guide.InviteQuranReading();
+ void Update()
+ {
+    if (!module || !mat || !label) return;
+    input.Read(out bool confirm, out bool cancel, includeSimulatedControllers: true);
+    Tick(confirm, cancel, Time.unscaledDeltaTime);
  }
- public void Finish(){if(!active)return;offset.localPosition=savedPosition;offset.localRotation=savedRotation;for(int i=0;i<controls.Length;i++)if(controls[i])controls[i].enabled=states[i];for(int i=0;i<hands.Length;i++)if(hands[i]){hands[i].localPosition=handPositions[i];hands[i].localRotation=handRotations[i];}mat.GuidedPrayerActive=false;active=false;dismissed=true;panel.gameObject.SetActive(false);}
- void OnDisable(){Finish();}void OnDestroy(){Finish();if(panel)Destroy(panel.gameObject);}
+
+ void Tick(bool confirm, bool cancel, float deltaTime)
+ {
+    if (!module.InMalay || module.IsTravelling ||
+        (active ? Vector3.ProjectOnPlane(module.origin.Camera.transform.position - standingEye, Vector3.up).sqrMagnitude > .68f * .68f
+                : !mat.PlayerOnMat))
+    {
+        Finish();
+        dismissed = false;
+        return;
+    }
+
+    if (!active)
+    {
+        if (cancel) { dismissed = true; panel.gameObject.SetActive(false); return; }
+        if (confirm) Begin();
+        else if (!dismissed && !panel.gameObject.activeSelf) ShowPrompt();
+        return;
+    }
+
+    if (cancel) { Finish(); return; }
+    bool tracked = PrayerPracticeInput.TryWorldHands(module, out var left, out var right);
+    UpdateHand(leftMeshes, ref leftAligned, tracked, left, -1);
+    UpdateHand(rightMeshes, ref rightAligned, tracked, right, 1);
+    var view = module.origin.Camera.transform;
+    string correction = null;
+    bool poseMatched = tracked && MatchesStep(view.position, view.forward, left, right, out correction);
+    bool matched = leftAligned && rightAligned && poseMatched;
+    poseSeconds = matched ? poseSeconds + Mathf.Min(deltaTime, .05f) : 0f;
+    string hint = !tracked ? "Pastikan kedua-dua tangan dikesan"
+        : matched ? "Tahan seketika"
+        : correction ?? (leftAligned && rightAligned ? "Ikut posisi badan" : "Ikut tangan panduan");
+    exitHint.text = hint + "  |  B / Esc: Keluar";
+    if (poseSeconds < (step == RukukStep ? RukukHoldSeconds : HoldSeconds)) return;
+    visuals.PulsePrayerHand(true, .28f, .075f);
+    visuals.PulsePrayerHand(false, .28f, .075f);
+    poseSeconds = 0f;
+    if (step + 1 == titles.Length) CompletePrayer();
+    else ShowStep(step + 1);
+ }
+
+ public void Begin()
+ {
+    if (active || !module || !module.InMalay || module.IsTravelling || !mat || !mat.PlayerOnMat) return;
+    var view = module.origin.Camera.transform;
+    var viewHeading = Vector3.ProjectOnPlane(view.forward, Vector3.up).normalized;
+    facing = mat.QiblaForward;
+    if (facing == Vector3.zero) facing = viewHeading;
+    if (Vector3.Dot(viewHeading, facing) < .72f)
+    {
+        dismissed = false;
+        ShowPrompt();
+        return;
+    }
+    if (!PrepareDemonstration()) return;
+    standingEye = view.position;
+    bodyScale = Mathf.Clamp(module.origin.CameraInOriginSpaceHeight / 1.65f, .75f, 1.15f);
+    active = true;
+    dismissed = false;
+    mat.GuidedPrayerActive = true;
+    ShowStep(0);
+    UpdateDemonstration(1f);
+    demonstration.gameObject.SetActive(true);
+ }
+
+ bool PrepareDemonstration()
+ {
+    if (demonstration) return leftWrist && rightWrist;
+    visuals = module.origin.GetComponent<ControllerHandVisuals>();
+    var shader = Resources.Load<Shader>("ArenaCombat/PrayerGhost");
+    if (!visuals || !shader) return false;
+    demonstration = new GameObject("Salah demonstration hands").transform;
+    demonstration.SetParent(transform, false);
+    demonstration.gameObject.SetActive(false);
+    demonstrationMaterial = new Material(shader);
+    (leftWrist, rightWrist) = visuals.CreatePrayerHands(demonstration, demonstrationMaterial);
+    if (!leftWrist || !rightWrist) return false;
+    leftMeshes = leftWrist.GetComponentsInChildren<Renderer>(true);
+    rightMeshes = rightWrist.GetComponentsInChildren<Renderer>(true);
+    feedback = new MaterialPropertyBlock();
+    return true;
+ }
+
+ void UpdateHand(Renderer[] meshes, ref bool aligned, bool tracked, Vector3 position, int side)
+ {
+    // A slightly larger release radius keeps small tracking jitters from flashing the guide.
+    float radius = aligned ? ExitRadius : EntryRadius;
+    Vector3 offset = position - HandTarget(side).position;
+    bool inPlace = tracked && (step == RukukStep
+        ? IsNearKnee(offset / bodyScale, aligned)
+        : offset.sqrMagnitude <= radius * radius);
+    SetAligned(meshes, ref aligned, inPlace);
+ }
+
+ bool IsNearKnee(Vector3 offset, bool aligned)
+ {
+    // Leg length and how far the knees bend vary independently of standing eye height.
+    Vector3 lateral = Vector3.Cross(Vector3.up, facing);
+    float margin = aligned ? .05f : 0f;
+    return Mathf.Abs(Vector3.Dot(offset, lateral)) <= .28f + margin &&
+        Mathf.Abs(Vector3.Dot(offset, facing)) <= .37f + margin &&
+        offset.y >= -.38f - margin && offset.y <= .16f + margin;
+ }
+
+ void SetAligned(Renderer[] meshes, ref bool aligned, bool inPlace)
+ {
+    if (inPlace == aligned) return;
+    aligned = inPlace;
+    feedback.SetFloat(Aligned, aligned ? 1f : 0f);
+    foreach (var mesh in meshes) mesh.SetPropertyBlock(feedback);
+ }
+
+ void ResetAlignment()
+ {
+    poseSeconds = 0f;
+    SetAligned(leftMeshes, ref leftAligned, false);
+    SetAligned(rightMeshes, ref rightAligned, false);
+ }
+
+ bool MatchesStep(Vector3 head, Vector3 look, Vector3 left, Vector3 right, out string correction)
+ {
+    correction = null;
+    float drop = (standingEye.y - head.y) / bodyScale;
+    float pitch = Vector3.Angle(look, Vector3.up) - 90f;
+    var horizontal = Vector3.ProjectOnPlane(look, Vector3.up).normalized;
+    if (Vector3.Dot(horizontal, facing) < .72f)
+    {
+        correction = "Hadap arah kiblat";
+        return false;
+    }
+    if (step is 4 or 6)
+    {
+        bool lowEnough = drop > .22f;
+        bool lookingDown = pitch > 27f;
+        if (!lowEnough)
+            correction = lookingDown ? "Rendahkan badan sedikit" : "Rendahkan badan dan pandang ke bawah";
+        else if (!lookingDown)
+            correction = "Pandang lebih ke bawah";
+        return lowEnough && lookingDown;
+    }
+    bool handsTogether = Vector3.Distance(left, right) < .32f * bodyScale;
+    return step switch
+    {
+        0 => Mathf.Abs(drop) < .20f && Mathf.Abs(pitch) < 40f &&
+            left.y > head.y - .36f && right.y > head.y - .36f && !handsTogether,
+        1 => Mathf.Abs(drop) < .20f && Mathf.Abs(pitch) < 40f &&
+            left.y < head.y - .20f && right.y < head.y - .20f && handsTogether,
+        RukukStep => (pitch >= 12f || drop >= .08f) &&
+            Vector3.Dot(right - left, Vector3.Cross(Vector3.up, facing)) >= .20f * bodyScale,
+        5 => drop > .15f && drop < .75f && Mathf.Abs(pitch) < 32f,
+        _ => Mathf.Abs(drop) < .18f && Mathf.Abs(pitch) < 32f,
+    };
+ }
+
+ Pose HandTarget(int side)
+ {
+    var local = step switch
+    {
+        0 => new Vector3(side * .21f, -.17f, .37f),
+        1 => new Vector3(side * .055f, -.35f, .42f),
+        RukukStep => new Vector3(side * .21f, -.60f, .47f),
+        4 or 6 => new Vector3(side * .21f, -.78f, .52f),
+        5 => new Vector3(side * .18f, -.63f, .35f),
+        _ => new Vector3(side * .23f, -.42f, .44f),
+    };
+    var rotation = step switch
+    {
+        0 => Quaternion.LookRotation(Vector3.up, Vector3.back),
+        1 => Quaternion.Euler(12f, -side * 75f, 0),
+        RukukStep => Quaternion.Euler(54f, 0, 0),
+        4 or 6 => Quaternion.Euler(22f, -side * 10f, 0),
+        5 => Quaternion.Euler(30f, -side * 10f, 0),
+        _ => Quaternion.Euler(58f, 0, 0),
+    };
+    var heading = Quaternion.LookRotation(facing, Vector3.up);
+    return new Pose(standingEye + heading * (local * bodyScale), heading * rotation);
+ }
+
+ void UpdateDemonstration(float blend)
+ {
+    MoveWrist(leftWrist, HandTarget(-1), blend);
+    MoveWrist(rightWrist, HandTarget(1), blend);
+ }
+
+ static void MoveWrist(Transform wrist, Pose pose, float blend)
+ {
+    wrist.SetPositionAndRotation(Vector3.Lerp(wrist.position, pose.position, blend),
+        Quaternion.Slerp(wrist.rotation, pose.rotation, blend));
+ }
+
+ void LateUpdate()
+ {
+    if (!panel || !panel.gameObject.activeSelf) return;
+    if (active) UpdateDemonstration(1f - Mathf.Exp(-Time.unscaledDeltaTime * 12f));
+    var camera = module.origin.Camera.transform;
+    panel.SetPositionAndRotation(camera.position + camera.forward * 1.25f + camera.up * .35f, camera.rotation);
+ }
+
+ void CompletePrayer()
+ {
+    if (module.PrayerProgress && module.PrayerProgress.TryCompleteCurrentPrayer(out _))
+        mat.PulseCompletion();
+    Finish();
+    var guide = module.malayArea.GetComponentInChildren<PrayerGuideNpc>(true);
+    if (guide) guide.InviteQuranReading();
+ }
+
+ public void Finish()
+ {
+    if (active)
+    {
+        ResetAlignment();
+        if (mat) mat.GuidedPrayerActive = false;
+        active = false;
+        dismissed = true;
+    }
+    if (panel) panel.gameObject.SetActive(false);
+    if (demonstration) demonstration.gameObject.SetActive(false);
+ }
+
+ void OnDisable() => Finish();
+ void OnDestroy()
+ {
+    if (panel) Destroy(panel.gameObject);
+    if (demonstration) Destroy(demonstration.gameObject);
+    if (demonstrationMaterial) Destroy(demonstrationMaterial);
+ }
 }
 }

@@ -15,9 +15,12 @@ namespace CulturalRoaming
         ControllerHandVisuals hands;
         XRRayInteractor hoverRay;
         XRBaseControllerInteractor holdingInteractor; XRBaseControllerInteractor.InputTriggerType previousTrigger;
-        bool originalForceGrab, returning, available=true; Vector3 homePosition; Quaternion homeRotation;
+        bool originalForceGrab, returning, available=true, docked=true;
+        Vector3 homePosition; Quaternion homeRotation;
+        Coroutine returnRoutine; int returnVersion;
         public Vector3 HomePosition => homePosition;
         public bool IsReturning => returning;
+        public bool IsDocked => docked && !returning && grab && !grab.isSelected;
         public void Initialize(CulturalRoamingModule owner)
         {
             var sword=GameObject.Find("Banquet Sword");
@@ -41,39 +44,95 @@ namespace CulturalRoaming
             var direction=blade.bounds.center-handle.bounds.center;if(direction.sqrMagnitude>.0001f)grip.rotation=Quaternion.LookRotation(direction.normalized,Vector3.up);
             grab.attachTransform=grip;hands=owner.origin.GetComponent<ControllerHandVisuals>();
             grab.hoverEntered.AddListener(Hovered);grab.hoverExited.AddListener(Unhovered);grab.selectEntered.AddListener(Grabbed);grab.selectExited.AddListener(Released);
-            // Imported banquet has no collider; its mesh provides a surface for a dropped sword.
-            var table=GameObject.Find("Chinese Ancient Banquet");
-            if(table && !table.GetComponentInChildren<Collider>()) foreach(var mesh in table.GetComponentsInChildren<MeshFilter>()) if(mesh.sharedMesh) { var c=mesh.gameObject.AddComponent<MeshCollider>();c.sharedMesh=mesh.sharedMesh; }
+            // The display cradle and banquet provide solid surfaces when the sword is dropped.
+            AddSupportColliders(GameObject.Find("Banquet Sword Holder"));
+            AddSupportColliders(GameObject.Find("Chinese Ancient Banquet"));
         }
+        static void AddSupportColliders(GameObject support)
+        {
+            if (!support || support.GetComponentInChildren<Collider>()) return;
+            foreach (var mesh in support.GetComponentsInChildren<MeshFilter>())
+                if (mesh.sharedMesh) mesh.gameObject.AddComponent<MeshCollider>().sharedMesh = mesh.sharedMesh;
+        }
+
         void Hovered(HoverEnterEventArgs e){if(e.interactorObject is XRRayInteractor ray){hoverRay=ray;originalForceGrab=ray.useForceGrab;ray.useForceGrab=true;}}
         void Unhovered(HoverExitEventArgs e){if(grab && !grab.isSelected && hoverRay==e.interactorObject as XRRayInteractor)RestoreRay();}
-        void Grabbed(SelectEnterEventArgs e){RestoreGripMode();holdingInteractor=e.interactorObject as XRBaseControllerInteractor;if(holdingInteractor){previousTrigger=holdingInteractor.selectActionTrigger;holdingInteractor.selectActionTrigger=XRBaseControllerInteractor.InputTriggerType.Toggle;}if(hands)hands.SetHoldingObject(e.interactorObject.transform,true);}
-        void Released(SelectExitEventArgs e){RestoreGripMode();if(hands)hands.SetHoldingObject(e.interactorObject.transform,false);RestoreRay();StartCoroutine(EnableGravityAfterRelease());}
-        IEnumerator EnableGravityAfterRelease(){yield return null;if(body && grab && !grab.isSelected && !returning){body.isKinematic=false;body.useGravity=true;body.collisionDetectionMode=CollisionDetectionMode.ContinuousDynamic;}}
-        public void SetAvailable(bool value){available=value;if(grab&&!returning)grab.enabled=value;}
-        public void DropForDefeat()
+        void Grabbed(SelectEnterEventArgs e){docked=false;RestoreGripMode();holdingInteractor=e.interactorObject as XRBaseControllerInteractor;if(holdingInteractor){previousTrigger=holdingInteractor.selectActionTrigger;holdingInteractor.selectActionTrigger=XRBaseControllerInteractor.InputTriggerType.Toggle;}if(hands)hands.SetHoldingObject(e.interactorObject.transform,true);}
+        void Released(SelectExitEventArgs e)
+        {
+            RestoreGripMode();
+            if(hands)hands.SetHoldingObject(e.interactorObject.transform,false);
+            RestoreRay();
+            if(isActiveAndEnabled&&!returning&&!docked)StartCoroutine(EnableGravityAfterRelease(returnVersion));
+        }
+        IEnumerator EnableGravityAfterRelease(int version)
+        {
+            // XRI restores the pre-grab body state during detach. Wait for that
+            // handoff before either gravity or the rack's kinematic movement.
+            yield return null;
+            if(version!=returnVersion||!body||!grab||grab.isSelected||returning||docked)yield break;
+            body.isKinematic=false;body.useGravity=true;body.collisionDetectionMode=CollisionDetectionMode.ContinuousDynamic;
+        }
+        public void SetAvailable(bool value)
+        {
+            available=value;
+            // Do not disable a selected grab: explicitly release it first in
+            // the return routine, keeping XRI's detach/rigidbody ordering intact.
+            if(grab&&!returning&&(!grab.isSelected||value))grab.enabled=value;
+        }
+        public void ReturnHome()
+        {
+            if(!grab||returning)return;
+            available=false;
+            returning=true;
+            docked=false;
+            returnRoutine=StartCoroutine(FlyHome(++returnVersion));
+        }
+        void ReleaseSelected()
         {
             if(!grab)return;
             var manager=grab.interactionManager;
             while(grab.isSelected && manager)manager.SelectExit(grab.interactorsSelecting[0],grab);
-            grab.enabled=false;
+            RestoreGripMode();RestoreRay();
         }
-        public void ReturnHome(){if(!returning&&grab)StartCoroutine(FlyHome());}
-        IEnumerator FlyHome()
+        void FreezeBody()
         {
-            returning=true;
-            var manager=grab.interactionManager;
-            while(grab.isSelected && manager)manager.SelectExit(grab.interactorsSelecting[0],grab);
-            grab.enabled=false;RestoreRay();body.isKinematic=true;body.useGravity=false;
-            var start=body.position;var rotation=body.rotation;float elapsed=0;const float duration=1.2f;
-            while(elapsed<duration){elapsed+=Time.deltaTime;float t=Mathf.Clamp01(elapsed/duration);float ease=t*t*(3-2*t);
+            if(!body)return;
+            // Setting velocity on a kinematic body is the warning previously
+            // produced by returning the sword while a grab was detaching.
+            if(!body.isKinematic){body.velocity=Vector3.zero;body.angularVelocity=Vector3.zero;}
+            body.collisionDetectionMode=CollisionDetectionMode.Discrete;body.isKinematic=true;body.useGravity=false;
+        }
+        IEnumerator FlyHome(int version)
+        {
+            const float duration=1.2f;
+            ReleaseSelected();if(grab)grab.enabled=false;
+            yield return null;
+            if(version!=returnVersion||!body||!grab)yield break;
+            FreezeBody();var start=body.position;var rotation=body.rotation;float elapsed=0;
+            while(elapsed<duration&&version==returnVersion){elapsed+=Time.deltaTime;float t=Mathf.Clamp01(elapsed/duration);float ease=t*t*(3-2*t);
                 body.position=Vector3.Lerp(start,homePosition,ease)+Vector3.up*(Mathf.Sin(Mathf.PI*t)*.65f);
                 body.rotation=Quaternion.Slerp(rotation,homeRotation,ease);yield return null;
             }
-            body.position=homePosition;body.rotation=homeRotation;Physics.SyncTransforms();returning=false;grab.enabled=available;
+            if(version!=returnVersion)yield break;
+            body.position=homePosition;body.rotation=homeRotation;Physics.SyncTransforms();
+            // Keep the new-round gate closed until the exact rack pose is stable.
+            yield return new WaitForFixedUpdate();yield return new WaitForSeconds(.15f);
+            if(version!=returnVersion||!body||!grab)yield break;
+            FreezeBody();body.position=homePosition;body.rotation=homeRotation;
+            docked=true;returning=false;returnRoutine=null;grab.enabled=available;
+        }
+        public void RestoreHomeImmediately()
+        {
+            ++returnVersion;
+            if(returnRoutine!=null)StopCoroutine(returnRoutine);
+            returnRoutine=null;returning=false;available=false;docked=true;
+            ReleaseSelected();if(grab)grab.enabled=false;
+            FreezeBody();if(body){body.position=homePosition;body.rotation=homeRotation;}
         }
         void RestoreGripMode(){if(holdingInteractor)holdingInteractor.selectActionTrigger=previousTrigger;holdingInteractor=null;}
         void RestoreRay(){if(hoverRay)hoverRay.useForceGrab=originalForceGrab;hoverRay=null;}
+        void OnDisable(){if(grab)RestoreHomeImmediately();}
         void OnDestroy(){RestoreGripMode();RestoreRay();if(grab){grab.hoverEntered.RemoveListener(Hovered);grab.hoverExited.RemoveListener(Unhovered);grab.selectEntered.RemoveListener(Grabbed);grab.selectExited.RemoveListener(Released);}}
     }
 }

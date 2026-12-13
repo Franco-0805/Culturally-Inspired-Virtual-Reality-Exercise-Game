@@ -141,11 +141,27 @@ namespace FYP2.Editor
             Click(ui.PrimaryButton, game.head.GetComponent<Camera>());
             for (int i = 0; i < 4; i++) yield return null;
             Assert(flow.AcceptsGameplay, "Tutorial starts exploration");
-            Assert(game.FocusedStation == null && game.stations.All(s => !s.Panel.gameObject.activeSelf), "Riddles stay hidden until the player approaches");
+            Assert(game.FocusedStation == null && game.stations.All(s => !s.Panel.gameObject.activeSelf), "Riddles stay hidden before deliberate torch contact");
             var guide=game.GetComponent<LanternFestivalGuide>();
             Assert(guide && guide.npc && guide.torch && !guide.CanUseTorch,"The festival guide and recoverable torch initialize");
+            Transform stand = guide.torch.transform.parent.Find("Torch stand");
+            Transform table = guide.torch.transform.parent.Find("Carved Chinese tea table");
+            Assert(stand && stand.GetComponent<Collider>().enabled && !stand.GetComponent<MeshRenderer>().enabled &&
+                table && table.GetComponentsInChildren<MeshRenderer>().All(renderer => renderer.sharedMaterial.mainTexture &&
+                    renderer.sharedMaterial.GetTexture("_BumpMap")),
+                "The textured carved table replaces the display while the stand collider stays enabled");
+            var tableRenderers = table.GetComponentsInChildren<MeshRenderer>();
+            float tabletop = tableRenderers.Max(renderer => renderer.bounds.max.y);
+            Assert(Mathf.Abs(guide.torch.transform.position.y - tabletop - .026f) < .01f,
+                "The fitted table sits directly underneath the torch's unchanged return height");
+            Vector3 entryView = new Vector3(.25f, 1.55f, -4.65f);
+            Vector3 entryLookAt = new Vector3(-1.55f, 1.05f, -2.5f);
+            FYP2ExpansionCapture.Shot(entryView, Quaternion.LookRotation(entryLookAt - entryView), 49,
+                "Documentation/FYP2/LanternGarden/21-guide-and-torch-table.png");
             Approach(game,0);for(int i=0;i<4;i++)yield return null;
-            Assert(!game.stations[0].TryAnswer(game.stations[0].riddle.correctAnswer)&&game.Attempts==0,"The festival torch gates answering before collection");
+            Assert(!SweepWick(game, game.stations[0]) &&
+                !game.stations[0].TryAnswer(game.stations[0].riddle.correctAnswer) && game.Attempts == 0,
+                "An empty hand cannot open a riddle or submit an answer");
             SessionRig.Recenter(game.playerRig,game.head,game.spawnPosition);for(int i=0;i<4;i++)yield return null;
             Click(guide.takeButton,game.head.GetComponent<Camera>());yield return null;
             Assert(guide.CanUseTorch,"Taking a torch equips the left controller without keyboard input");
@@ -155,7 +171,7 @@ namespace FYP2.Editor
             direct.StartManualInteraction((IXRSelectInteractable)guide.torch.grab);yield return null;
             Assert(guide.CanUseTorch,"A native XRI grab also collects the torch");direct.EndManualInteraction();guide.torch.ReturnToStand();guide.TakeTorch();yield return null;
             var markers = game.stations.Select(s => s.GetComponent<LanternStationMarker>()).ToArray();
-            Assert(markers.All(m => m && m.board.gameObject.activeInHierarchy && m.actionText.text == "WALK CLOSER"), "All three destination signs invite approach from the entrance");
+            Assert(markers.All(m => m && m.board.gameObject.activeInHierarchy && m.actionText.text == "TOUCH THE WICK"), "All three destination signs invite approach from the entrance");
             Physics.SyncTransforms();
             Assert(markers.All(m => !Physics.Linecast(game.head.position, m.numberText.transform.position) && Vector3.Dot(m.board.forward, Vector3.ProjectOnPlane(m.board.position - game.head.position, Vector3.up).normalized) > .99f), "Every numbered sign faces the player on the near side of its post without collider occlusion");
             Assert(game.stations.All(s => s.glow.intensity >= 2.5f && s.glow.range >= 6 && s.unlitEmission.maxColorComponent > 2), "Awaiting-answer lanterns have prominent warm light before they are solved");
@@ -171,24 +187,40 @@ namespace FYP2.Editor
             Approach(game, 0);
             for (int i = 0; i < 4; i++) yield return null;
             var first = game.stations[0];
-            Assert(game.FocusedStation == first && first.Panel.gameObject.activeSelf, "Approaching a lantern opens its world-space riddle panel");
-            MoveNearStation(game, first, Vector3.right * 2.2f);
+            Assert(game.FocusedStation == null && !first.Panel.gameObject.activeSelf, "Walking into range with the torch does not open a riddle");
+            Vector3 missedWick = first.WickPosition + Vector3.up * .25f;
+            Assert(!game.TryOpenFromTorchSweep(missedWick - Vector3.right * .3f, missedWick + Vector3.right * .3f),
+                "A sideways sweep above the wick misses");
+            Assert(SweepWick(game, first) && game.FocusedStation == first && first.Panel.gameObject.activeSelf &&
+                game.TorchContacts == 1 && game.LastContactDistance < .001f,
+                "A single fast movement crossing the wick opens its paper even with both endpoints outside");
+            Assert(!first.PaperReady && !first.TryAnswer(first.riddle.correctAnswer) && game.Attempts == 0,
+                "Answer input is locked during the paper reveal");
+            Assert(!SweepWick(game, first) && game.TorchContacts == 1, "Contact pulses cannot reopen a visible paper");
+            var reveal = WaitForPaper(first);
+            while (reveal.MoveNext()) yield return null;
+            Vector3 fixedPaper = first.Panel.transform.position;
+            Quaternion fixedRotation = first.Panel.transform.rotation;
+            MoveNearStation(game, first, Vector3.back * 1.75f + Vector3.right * .12f);
             for (int i = 0; i < 4; i++) yield return null;
+            Assert(Vector3.Distance(first.Panel.transform.position, fixedPaper) < .001f &&
+                Quaternion.Angle(first.Panel.transform.rotation, fixedRotation) < .01f,
+                "The paper stays anchored during small player movements");
             Click(first.Panel.transform.Find("Language").GetComponent<Button>(), game.head.GetComponent<Camera>());
-            Assert(SessionLanguage.IsChinese && Vector3.Dot(first.Panel.transform.forward, game.head.forward) > .99f, "A side approach keeps the question facing the player and clickable");
-            MoveNearStation(game, first, Vector3.forward * 1.1f);
-            for (int i = 0; i < 4; i++) yield return null;
-            Click(first.Panel.transform.Find("Language").GetComponent<Button>(), game.head.GetComponent<Camera>());
-            Assert(!SessionLanguage.IsChinese && Vector3.Distance(first.Panel.transform.position, game.head.position) >= .59f, "A close rear approach keeps the question readable and clickable");
-            Physics.SyncTransforms();
-            Assert(!Physics.Linecast(game.head.position, first.Panel.transform.position), "The lantern post cannot obstruct the question on a close rear approach");
+            Assert(SessionLanguage.IsChinese, "The revealed paper retains the bilingual controls");
+            SessionLanguage.SetChinese(false);
             CaptureMain("11-close-approach-en.png");
+
             Click(ui.PauseButton, game.head.GetComponent<Camera>());
             Physics.SyncTransforms();
-            Assert(flow.Phase == SessionPhase.Paused && !Physics.Linecast(game.head.position, ui.FullPanel.transform.position), "The close-range pause menu appears before the lantern post");
+            Assert(flow.Phase == SessionPhase.Paused && !first.Panel.gameObject.activeSelf &&
+                !Physics.Linecast(game.head.position, ui.FullPanel.transform.position),
+                "Pausing closes the paper and the pause menu appears ahead of the lantern post");
             CaptureMain("12-close-pause-en.png");
             Click(ui.PrimaryButton, game.head.GetComponent<Camera>());
-            Approach(game, 0); for (int i = 0; i < 4; i++) yield return null;
+            Approach(game, 0);
+            reveal = OpenPaper(game, first);
+            while (reveal.MoveNext()) yield return null;
             CaptureMain("03-riddle-en.png");
             SessionLanguage.SetChinese(true);
             Assert(first.QuestionText.text == first.riddle.question.chinese, "Question and answer language changes during play");
@@ -196,10 +228,12 @@ namespace FYP2.Editor
             flow.Pause(); float pausedAt = flow.DurationSeconds;
             for (int i = 0; i < 8; i++) yield return null;
             Assert(flow.Phase == SessionPhase.Paused && Mathf.Abs(flow.DurationSeconds - pausedAt) < .01f, "Pause freezes session duration");
-            Assert(!first.TryAnswer(first.riddle.correctAnswer) && game.Attempts == 0, "Paused sessions reject answers");
+            Assert(!first.TryAnswer(first.riddle.correctAnswer) && !SweepWick(game, first) && game.Attempts == 0,
+                "Paused sessions reject answers and torch touches");
             CaptureMain("08-paused-en.png");
             Click(ui.PrimaryButton, game.head.GetComponent<Camera>());
-            for (int i = 0; i < 3; i++) yield return null;
+            reveal = OpenPaper(game, first);
+            while (reveal.MoveNext()) yield return null;
             int wrong = (first.riddle.correctAnswer + 1) % 3;
             xrClick = PressWithSimulatedController(first.AnswerButtons[wrong], game);
             while (xrClick.MoveNext()) yield return null;
@@ -216,8 +250,10 @@ namespace FYP2.Editor
             Assert(first.GetComponent<LanternStationMarker>().actionText.text == "COMPLETED", "A solved destination changes its invitation to completed");
             for (int index = 1; index < 3; index++)
             {
-                Approach(game, index); for (int i = 0; i < 4; i++) yield return null;
+                Approach(game, index);
                 var station = game.stations[index];
+                reveal = OpenPaper(game, station);
+                while (reveal.MoveNext()) yield return null;
                 Click(station.AnswerButtons[station.riddle.correctAnswer], game.head.GetComponent<Camera>());
                 Assert(game.SolvedCount == index + 1, "Completing lantern " + (index + 1) + " advances progress");
                 Click(station.ContinueButton, game.head.GetComponent<Camera>());
@@ -243,11 +279,13 @@ namespace FYP2.Editor
                 Vector3 displacement = game.head.position - game.spawnPosition; displacement.y = 0;
                 Assert(displacement.magnitude < .05f && game.Attempts == 0 && game.SolvedCount == 0, "The player returns to spawn and all three lanterns reset");
                 Assert(SessionLanguage.IsChinese && game.stations[0].riddle == game.rounds[roundIndex].riddles[0], "Round transition preserves language and installs the next three riddles");
-                Assert(game.stations.All(s => s.GetComponent<LanternStationMarker>().actionText.text == "走近猜灯谜" && Mathf.Abs(s.glow.intensity - s.unlitLightIntensity) < .01f), "The next round restores all destination signs and bright awaiting-answer lights");
+                Assert(game.stations.All(s => s.GetComponent<LanternStationMarker>().actionText.text == "用火把碰灯芯" && Mathf.Abs(s.glow.intensity - s.unlitLightIntensity) < .01f), "The next round restores all destination signs and bright awaiting-answer lights");
                 for (int index = 0; index < 3; index++)
                 {
-                    Approach(game, index); for (int i = 0; i < 4; i++) yield return null;
+                    Approach(game, index);
                     var station = game.stations[index];
+                    reveal = OpenPaper(game, station);
+                    while (reveal.MoveNext()) yield return null;
                     if (index == 0) { CaptureMain("round-" + (roundIndex + 1) + "-question-zh.png"); SessionLanguage.SetChinese(false); CaptureMain("round-" + (roundIndex + 1) + "-question-en.png"); SessionLanguage.SetChinese(true); }
                     Click(station.AnswerButtons[station.riddle.correctAnswer], game.head.GetComponent<Camera>());
                     Click(station.ContinueButton, game.head.GetComponent<Camera>());
@@ -257,7 +295,7 @@ namespace FYP2.Editor
             }
             Assert(flow.Phase == SessionPhase.Results && flow.Result != null, "Only round three opens the final results");
             Assert(flow.Result.score == 90 && Mathf.Abs(flow.Result.accuracyOrCompletion - .9f) < .001f && flow.Result.rounds.Length == 3 && game.TotalAttempts == 10, "Overall accuracy uses all nine correct answers and ten attempts, with three saved round summaries");
-            Assert(LocalGameDatabase.History().Any(r=>r.sessionId==flow.Result.sessionId), "A completed result is saved locally without a login or network");
+            Assert(LocalGameDatabase.History().Count(r => r.sessionId == flow.Result.sessionId) == 1, "The completed session is saved locally once without a login or network");
             string saved = flow.Result.sessionId;
             flow.Complete(100, 1); Assert(flow.Result.sessionId == saved, "Completing an already finished session cannot create a duplicate result");
             CaptureMain("05-results-en.png");
@@ -271,7 +309,7 @@ namespace FYP2.Editor
             Assert(ui.BodyText.text.Contains(game.rounds[2].riddles[2].fact.chinese), "Final review can page to round three");
             CaptureMain("10-review-zh.png");
             Click(ui.PrimaryButton, game.head.GetComponent<Camera>());
-            Assert(flow.Phase == SessionPhase.Briefing && game.SolvedCount == 0 && game.Attempts == 0 && game.TotalAttempts == 0 && game.RoundIndex == 0 && game.CompletedRounds.Count == 0 && flow.Result == null && flow.DurationSeconds == 0, "Replay clears every round, score, result and duration");
+            Assert(flow.Phase == SessionPhase.Briefing && game.SolvedCount == 0 && game.Attempts == 0 && game.TotalAttempts == 0 && game.RoundIndex == 0 && game.CompletedRounds.Count == 0 && game.TorchContacts == 0 && flow.Result == null && flow.DurationSeconds == 0, "Replay clears every round, score, result and duration");
             Assert(SessionLanguage.IsChinese, "Replay preserves the chosen language");
             Click(ui.SecondaryButton, game.head.GetComponent<Camera>());
             Assert(flow.AcceptsGameplay, "Skip tutorial starts a new round");
@@ -283,7 +321,28 @@ namespace FYP2.Editor
             flow.Pause(); Click(ui.ReturnButton, game.head.GetComponent<Camera>());
             Assert(requestedScene == "Main Menu Scence" && flow.Phase == SessionPhase.Exited, "Return button requests the correct destination without loading the large main menu during verification");
         }
-        static void Approach(LanternGardenGame game, int index) { MoveNearStation(game, game.stations[index], Vector3.back * 2.5f); }
+        static void Approach(LanternGardenGame game, int index) { MoveNearStation(game, game.stations[index], Vector3.back * 1.75f); }
+        static bool SweepWick(LanternGardenGame game, LanternStation station)
+        {
+            Vector3 wick = station.WickPosition;
+            return game.TryOpenFromTorchSweep(wick - Vector3.right * .30f, wick + Vector3.right * .30f);
+        }
+
+        static IEnumerator OpenPaper(LanternGardenGame game, LanternStation station)
+        {
+            for (int i = 0; i < 3; i++) yield return null;
+            Physics.SyncTransforms();
+            Assert(SweepWick(game, station), "A torch sweep opens station " + station.stationNumber);
+            var reveal = WaitForPaper(station);
+            while (reveal.MoveNext()) yield return null;
+        }
+
+        static IEnumerator WaitForPaper(LanternStation station)
+        {
+            double deadline = EditorApplication.timeSinceStartup + 3;
+            while (!station.PaperReady && EditorApplication.timeSinceStartup < deadline) yield return null;
+            Assert(station.PaperReady && station.Panel.gameObject.activeSelf, "Paper input activates after the reveal animation");
+        }
         static IEnumerator PressWithSimulatedController(Button button, LanternGardenGame game)
         {
             var simulator = Object.FindObjectOfType<XRDeviceSimulator>();

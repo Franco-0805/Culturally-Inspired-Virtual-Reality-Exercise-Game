@@ -15,6 +15,7 @@ namespace Silat
         [Min(.05f)] public float teleportDistance = .4f;
         public bool IsActive { get; private set; }
         bool focused = true;
+        bool lastBareHands;
         bool leftWasTracked, rightWasTracked;
         Vector3 lastLeft, lastRight;
 
@@ -42,14 +43,19 @@ namespace Silat
         void LateUpdate()
         {
             if (!station) return;
-            bool leftTracked = IsActive && focused && station.ControllerTracked(true);
-            bool rightTracked = IsActive && focused && station.ControllerTracked(false);
-            Follow(leftTrail, leftAnchor, leftTracked, ref leftWasTracked, ref lastLeft);
-            Follow(rightTrail, rightAnchor, rightTracked, ref rightWasTracked, ref lastRight);
+            bool bareHands = station.UsesBareHands;
+            if (bareHands != lastBareHands) Clear();
+            lastBareHands = bareHands;
+            bool leftTracked = IsActive && focused && station.HandTracked(true);
+            bool rightTracked = IsActive && focused && station.HandTracked(false);
+            Follow(leftTrail, bareHands ? station.LeftHandPosition : leftAnchor ? leftAnchor.position : default,
+                leftTracked && (bareHands || leftAnchor), ref leftWasTracked, ref lastLeft);
+            Follow(rightTrail, bareHands ? station.RightHandPosition : rightAnchor ? rightAnchor.position : default,
+                rightTracked && (bareHands || rightAnchor), ref rightWasTracked, ref lastRight);
         }
-        void Follow(TrailRenderer trail, Transform anchor, bool tracked, ref bool wasTracked, ref Vector3 last)
+        void Follow(TrailRenderer trail, Vector3 position, bool tracked, ref bool wasTracked, ref Vector3 last)
         {
-            if (!trail || !anchor) return;
+            if (!trail) return;
             trail.time = lifetime;
             trail.widthMultiplier = width;
             if (!tracked)
@@ -58,7 +64,6 @@ namespace Silat
                 wasTracked = false;
                 return;
             }
-            var position = anchor.position;
             if (!wasTracked || Vector3.Distance(position, last) > teleportDistance) trail.Clear();
             trail.transform.position = position;
             trail.emitting = true;

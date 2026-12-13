@@ -1,0 +1,39 @@
+Shaolin Guardian authoring sources
+
+Anatomical mesh, morph targets, skeleton references and source skin weights:
+MakeHuman Community, CC0 assets.
+https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data
+https://www.makehumancommunity.org/mpfb/faq/build_other_chargen.html
+The original base.mhclo metadata is retained in source/.
+
+Project-specific work:
+Tailored Shaolin costume, wraps, sash, bronze surfaces, simplified game skeleton,
+skin remapping and fifteen non-locomotion SG_ clips are authored by the Python
+scripts in this directory. They are not the previously imported sword attacks.
+SG_Run and SG_Walk are offline anatomical retargets of the existing Unity
+Starter Assets Locomotion--Run_N.anim.fbx and Locomotion--Walk_N.anim.fbx.
+Their source assets and existing package license remain unchanged. The run is
+shortened with two-bone IK to suit arena movement without changing bone lengths.
+
+Rebuild order in Blender:
+  build_guardian.py
+  animate_guardian.py (loads guardian_hand_pose.py for thumb opposition)
+  retarget_locomotion.py
+  verify_anatomy.py
+  validate_motion_contacts.py
+  export_guardian.py
+
+Detailed source: output/ShaolinGuardian.blend
+Unity game asset: Assets/Resources/ArenaCombat/ShaolinGuardian.fbx
+Unity importer: Assets/Editor/CulturalRoaming/ImportShaolinGuardian.cs
+
+No runtime Blender dependency. Imported clips are sampled by GuardianMotion;
+ArenaDuel controls world movement, damage timing, energy, round duration and rewards.
+
+Art direction approved by the user on 2026-12-12:
+reference/shaolin-approved-target.png (AI-generated concept reference, not a game render).
+Motion study reference, reviewed only, not copied into an animation asset:
+Matthew Choi, Beijing Wushu Team - 2012 Tour, CC BY 3.0.
+https://commons.wikimedia.org/wiki/File:Beijing_Wushu_Team_-_2012_Tour.ogv
+The excerpt shows linked leg/hip/torso/arm movement; it is an edited demonstration,
+not precise motion capture or a measurement of anatomical joint limits.

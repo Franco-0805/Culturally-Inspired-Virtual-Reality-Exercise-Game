@@ -9,12 +9,11 @@ namespace CulturalRoaming
         Vector3 previous; bool ready;
         const float Floor=6.37f;
         public void Initialize(CulturalRoamingModule owner,Transform opponent,CapsuleCollider capsule)
-        {module=owner;monk=opponent;body=capsule;controller=owner.origin.GetComponent<CharacterController>();pelvis=monk.Find("Bip01/Bip01 Pelvis");}
+        {module=owner;monk=opponent;body=capsule;controller=owner.origin.GetComponent<CharacterController>();pelvis=null;}
         void LateUpdate()
         {
             if(!module||!monk||!body||!module.InChinese||module.IsTravelling){ready=false;return;}
-            // Generic attack clips move the pelvis independently of the model origin. Keep the
-            // physical torso under the visible torso rather than leaving it at the idle pivot.
+            // Authored clips keep locomotion in ArenaDuel; the collision body follows its root.
             var torso=pelvis?pelvis.position:monk.position;
             body.transform.position=new Vector3(torso.x,Floor+1.0f,torso.z);
             Physics.SyncTransforms();

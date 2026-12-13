@@ -18,9 +18,6 @@ namespace CulturalRoaming
         readonly bool[] completed = new bool[5];
         CulturalRoamingModule module;
         IslandDayNightCycle clock;
-        PrayerMatArea mat;
-        float standingSeconds;
-        bool attemptedThisVisit;
         float[] startAbsolute;
         float[] endAbsolute;
 
@@ -28,35 +25,12 @@ namespace CulturalRoaming
         {
             module = owner;
             clock = dayNight;
-            mat = owner.malayArea.GetComponentInChildren<PrayerMatArea>(true);
             ResetSession();
-        }
-
-        void Update()
-        {
-            if (!module || !module.InMalay || module.IsTravelling || !mat || !mat.PlayerOnMat)
-            {
-                standingSeconds = 0f;
-                attemptedThisVisit = false;
-                return;
-            }
-            if (attemptedThisVisit) return;
-            if (!HasAvailablePrayer())
-            {
-                standingSeconds = 0f;
-                return;
-            }
-            standingSeconds += Time.deltaTime;
-            if (standingSeconds < 4f) return;
-            attemptedThisVisit = true;
-            if (TryCompleteCurrentPrayer(out _)) mat.PulseCompletion();
         }
 
         public void ResetSession()
         {
             for (int i = 0; i < completed.Length; i++) completed[i] = false;
-            standingSeconds = 0f;
-            attemptedThisVisit = false;
             startAbsolute = new float[5];
             endAbsolute = new float[5];
             float startHour = clock ? clock.startHour : 8f;
@@ -94,13 +68,6 @@ namespace CulturalRoaming
                 prayer = (Prayer)i;
                 return true;
             }
-            return false;
-        }
-
-        bool HasAvailablePrayer()
-        {
-            for (int i = 0; i < completed.Length; i++)
-                if (GetResult((Prayer)i) == Result.Available) return true;
             return false;
         }
 

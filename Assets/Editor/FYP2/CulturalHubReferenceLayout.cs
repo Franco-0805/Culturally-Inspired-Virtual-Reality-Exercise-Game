@@ -198,7 +198,7 @@ namespace FYP2.Editor
             hub.entranceSpawn.position=spawn;hub.entranceSpawn.rotation=Quaternion.identity;
             var guide=Board("Park route guide",new Vector3(3.2f,1.75f,-14.4f),Quaternion.Euler(0,-20,0),new Vector2(1000,1050),.0013f);
             hub.guideText=GardenUI.Text("Guidance",guide.transform,"",Vector2.zero,new Vector2(920,950),36,font,GardenUI.Paper);
-            DirectionSign(parent,new Vector3(3.2f,.24f,-16.0f),"DRAGON BOAT  ↑\n龙舟竞渡","TAI CHI · LANTERN  →\n太极 · 灯谜","WAU · SILAT  ←\n风筝 · 马来武术");
+            DirectionSign(parent,new Vector3(.593f,.45f,-8.038f),"DRAGON BOAT  ↑\n龙舟竞渡","TAI CHI · LANTERN  →\n太极 · 灯谜","WAU · SILAT  ←\n风筝 · 马来武术");
         }
         static void BuildReferenceLandmarks(Transform parent,CulturalHubController hub)
         {

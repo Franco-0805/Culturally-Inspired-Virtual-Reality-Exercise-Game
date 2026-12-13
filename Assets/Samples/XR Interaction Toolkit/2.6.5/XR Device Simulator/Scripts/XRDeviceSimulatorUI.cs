@@ -377,6 +377,14 @@ namespace UnityEngine.XR.Interaction.Toolkit.Samples.DeviceSimulator
         /// </summary>
         protected void Start()
         {
+            // Headless runs have no desktop controls to label. Keep the simulator itself active.
+            if (Application.isBatchMode)
+            {
+                m_XRDeviceSimulatorMainPanel.SetActive(false);
+                m_XRDeviceSimulatorCollapsedPanel.SetActive(false);
+                return;
+            }
+
             var simulator = GetComponentInParent<XRDeviceSimulator>();
             if (simulator != null)
                 Initialize(simulator);

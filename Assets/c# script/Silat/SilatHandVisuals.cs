@@ -4,7 +4,7 @@ using UnityEngine.XR.Interaction.Toolkit;
 
 namespace Silat
 {
-    // Controller-driven visual hands. Finger tracking is deliberately not required.
+    // Controller-driven hands and minimal palm markers for real hand tracking.
     [DefaultExecutionOrder(1100)]
     public sealed class SilatHandVisuals : MonoBehaviour
     {
@@ -15,6 +15,7 @@ namespace Silat
         bool showingHands;
         bool savedLeftModelHidden, savedRightModelHidden;
         Renderer[] leftRenderers, rightRenderers;
+        LineRenderer leftPalmMarker, rightPalmMarker;
         readonly Dictionary<Renderer,bool> hiddenControllerRenderers=new Dictionary<Renderer,bool>();
         void HideController(ActionBasedController controller,GameObject hand)
         {
@@ -71,15 +72,63 @@ namespace Silat
         }
         void LateUpdate()
         {
-            if (!showingHands || !station) return;
+            if (!station) return;
+            UpdatePalmMarkers();
+            if (!showingHands) return;
             // XRI can instantiate its controller model at runtime, after scene setup.
             HideController(station.leftController,leftHand);
             HideController(station.rightController,rightHand);
-            bool leftTracked = station.ControllerTracked(true);
-            bool rightTracked = station.ControllerTracked(false);
+            bool leftTracked = !station.UsesBareHands && station.ControllerTracked(true);
+            bool rightTracked = !station.UsesBareHands && station.ControllerTracked(false);
             foreach (var r in leftRenderers) if (r) r.enabled = leftTracked;
             foreach (var r in rightRenderers) if (r) r.enabled = rightTracked;
         }
-        void OnDisable() { SetHandsVisible(false); }
+
+        void UpdatePalmMarkers()
+        {
+            bool visible = station.UsesBareHands && station.HasFocus;
+            if (visible && !leftPalmMarker && trails && trails.leftTrail && trails.leftTrail.sharedMaterial)
+            {
+                Material material = trails.leftTrail.sharedMaterial;
+                leftPalmMarker = CreatePalmMarker("Left tracked palm", material, new Color(.35f, .85f, 1f));
+                rightPalmMarker = CreatePalmMarker("Right tracked palm", material, new Color(.75f, .65f, 1f));
+            }
+            if (!leftPalmMarker || !rightPalmMarker) return;
+            MovePalmMarker(leftPalmMarker, station.BareHand(true), visible);
+            MovePalmMarker(rightPalmMarker, station.BareHand(false), visible);
+        }
+
+        LineRenderer CreatePalmMarker(string label, Material material, Color color)
+        {
+            var marker = new GameObject(label).AddComponent<LineRenderer>();
+            marker.transform.SetParent(transform, false);
+            marker.sharedMaterial = material;
+            marker.useWorldSpace = false;
+            marker.loop = true;
+            marker.widthMultiplier = .004f;
+            marker.startColor = marker.endColor = color;
+            marker.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            marker.receiveShadows = false;
+            marker.positionCount = 20;
+            for (int i = 0; i < marker.positionCount; i++)
+            {
+                float angle = i * 2f * Mathf.PI / marker.positionCount;
+                marker.SetPosition(i, new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f) * .024f);
+            }
+            return marker;
+        }
+
+        void MovePalmMarker(LineRenderer marker, SilatHandSample hand, bool visible)
+        {
+            marker.enabled = visible && hand.HasPosition;
+            if (marker.enabled) marker.transform.SetPositionAndRotation(hand.Position, station.head.rotation);
+        }
+
+        void OnDisable()
+        {
+            SetHandsVisible(false);
+            if (leftPalmMarker) leftPalmMarker.enabled = false;
+            if (rightPalmMarker) rightPalmMarker.enabled = false;
+        }
     }
 }

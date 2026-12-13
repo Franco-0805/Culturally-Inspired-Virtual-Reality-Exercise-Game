@@ -35,6 +35,7 @@ public static class CulturalRoamingSimulatorSetup
         var existing = GameObject.Find("XR Device Simulator (Editor Only)");
         if (existing)
         {
+            MarkEditorOnly(existing);
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
             Debug.Log("XR Device Simulator is installed; Hub startup and player spawn have been reset.");
@@ -51,7 +52,7 @@ public static class CulturalRoamingSimulatorSetup
         var simulator = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
         Undo.RegisterCreatedObjectUndo(simulator, "Enable XR Device Simulator");
         simulator.name = "XR Device Simulator (Editor Only)";
-        SetEditorOnlyLayer(simulator.transform);
+        MarkEditorOnly(simulator);
 
         // The simulator UI and XR input state need the active scene camera.
         var component = simulator.GetComponent("XRDeviceSimulator");
@@ -68,10 +69,10 @@ public static class CulturalRoamingSimulatorSetup
         Debug.Log("XR Device Simulator enabled for Editor Play mode only. Use WASD/mouse and the on-screen simulator controls.");
     }
 
-    static void SetEditorOnlyLayer(Transform root)
+    static void MarkEditorOnly(GameObject simulator)
     {
-        var layer = LayerMask.NameToLayer("EditorOnly");
-        root.gameObject.layer = layer;
-        foreach (Transform child in root) SetEditorOnlyLayer(child);
+        // Unity strips tagged roots and their children from player builds.
+        simulator.tag = "EditorOnly";
+        PrefabUtility.RecordPrefabInstancePropertyModifications(simulator);
     }
 }

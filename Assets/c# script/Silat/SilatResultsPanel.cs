@@ -27,7 +27,7 @@ namespace Silat
             if (trainAgain) trainAgain.onClick.RemoveListener(TrainAgain);
             if (continueButton) continueButton.onClick.RemoveListener(ContinueToStart);
         }
-        public void Show(float total, float accuracyScore, float syncScore, int trackedSamples,float coverage=1f,bool hasSync=true,bool measuredSpan=true,bool saveFailed=false)
+        public void Show(float total, float accuracyScore, float syncScore, int trackedSamples,float coverage=1f,bool hasSync=true,bool measuredSpan=true,bool saveFailed=false,string scoreScope="Hand-position estimate.")
         {
             if (root) root.SetActive(true);
             if (history == null && root && continueButton && accuracy) history = new SilatScoreHistory(this);
@@ -36,9 +36,13 @@ namespace Silat
             if (accuracy) accuracy.text = trackedSamples>0?$"ACCURACY     {Mathf.RoundToInt(accuracyScore)}%":"ACCURACY     --";
             if (synchronization) synchronization.text = trackedSamples>0&&hasSync?$"SYNCHRONIZATION     {Mathf.RoundToInt(syncScore)}%":"SYNCHRONIZATION     --";
             if (trackingNote)
+            {
+                string span = measuredSpan ? "Arm span calibrated." : "Arm span estimated.";
+                string menu = station && station.UsesBareHands ? " Look at a button and pinch." : "";
                 trackingNote.text = trackedSamples > 0
-                    ? $"Hand-position estimate. Tracking coverage {coverage:P0}.\n{(measuredSpan?"Arm span calibrated.":"Arm span estimated.")} Wrist and full-body technique are not assessed."
-                    : $"Insufficient tracking data ({coverage:P0} coverage). Please try again.";
+                    ? $"{scoreScope} Tracking coverage {coverage:P0}.\n{span}{menu}"
+                    : $"Insufficient tracking data ({coverage:P0} coverage). Please try again.{menu}";
+            }
             if (trackingNote && saveFailed) trackingNote.text = "This score could not be saved. " + trackingNote.text;
         }
         public void Hide()

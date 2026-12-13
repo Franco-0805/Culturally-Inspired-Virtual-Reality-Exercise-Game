@@ -1,0 +1,10 @@
+{
+  "id": "chinese_tea_table",
+  "title": "Chinese Tea Table",
+  "source": "https://polyhaven.com/a/chinese_tea_table",
+  "license": "CC0-1.0",
+  "authors": {
+    "Kirill Sannikov": "All"
+  },
+  "use": "Lantern Garden torch station. Unity imports the 1K FBX with albedo and normal maps."
+}

@@ -37,3 +37,13 @@ Thumbs.db
 *.keystore
 *.jks
 *.p12
+
+# Local reports, purchase records and exports
+/FYP VR Device Purchase Evidence*
+/FYP2_Monitoring_Updated.pdf
+/Transfer Screenshot*
+/Wau Flying - Feature Demo.mp4
+/Documentation/FYP2/Share-Update-*/
+/Documentation/FYP2/*.zip
+__pycache__/
+*.pyc

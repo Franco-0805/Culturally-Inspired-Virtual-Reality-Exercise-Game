@@ -170,6 +170,7 @@ SubShader {
 // noshadowmask does not fix the problem with baked shadows in deferred
 // removing nolightmap does	
 		#pragma surface surf StandardTranslucent vertex:CTI_TreeVertLeaf fullforwardshadows dithercrossfade
+		#pragma exclude_renderers gles gles3 vulkan
 // nolightmap
 		#pragma target 3.0
 
@@ -291,6 +292,7 @@ SubShader {
 		CGPROGRAM
 		#pragma vertex vert_surf
 		#pragma fragment frag_surf
+		#pragma exclude_renderers gles gles3 vulkan
 		#pragma target 3.0
 
 	//	Unity < 2018.2		
@@ -379,6 +381,31 @@ SubShader {
 		}
 		ENDCG
 	}
+}
+
+// A small alpha-tested lighting pass for mobile stereo. Keep the original
+// leaf texture and silhouette while avoiding the legacy instancing path.
+SubShader {
+	Tags { "Queue"="AlphaTest" "RenderType"="TransparentCutout" "IgnoreProjector"="True" }
+	Cull Off
+
+	CGPROGRAM
+	#pragma only_renderers gles gles3 vulkan
+	#pragma target 3.0
+	#pragma surface ShadeMobileLeaves Lambert alphatest:_Cutoff addshadow noforwardadd
+
+	sampler2D _MainTex;
+	struct Input {
+		float2 uv_MainTex;
+	};
+
+	void ShadeMobileLeaves(Input input, inout SurfaceOutput output)
+	{
+		fixed4 leaf = tex2D(_MainTex, input.uv_MainTex);
+		output.Albedo = leaf.rgb;
+		output.Alpha = leaf.a;
+	}
+	ENDCG
 }
 
 CustomEditor "CTI_ShaderGUI"

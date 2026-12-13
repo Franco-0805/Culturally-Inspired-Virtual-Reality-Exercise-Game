@@ -1,11 +1,10 @@
+using FYP2.Dragon;
 using UnityEngine;
 
 /// <summary>
-/// PD 弹簧-阻尼浮力系统：让船体自然漂浮在水面，带真实的起伏感。
-/// 挂载到含有 Rigidbody 的船体 GameObject 上。
-///
-/// 修复：targetPivotY 改在 Start() 而非 Awake() 中计算，
-/// 避免 Awake 时 Renderer.bounds 尚未初始化（min.y=0）导致目标高度严重偏差。
+/// 4-Point Gerstner Wave Hydrodynamic Buoyancy System with VR Comfort Clamping (NFR-04).
+/// Computes heave force from bow/stern/port/starboard wave samples and smoothly applies
+/// comfort-clamped pitch and roll to the visual racing hull without disturbing XR seating.
 /// </summary>
 [RequireComponent(typeof(Rigidbody))]
 public class BoatBuoyancy : MonoBehaviour
@@ -30,48 +29,59 @@ public class BoatBuoyancy : MonoBehaviour
     public bool freezeRotation = true;
 
     [Header("手动覆盖 (解决 bounds 初始化问题)")]
-    [Tooltip("勾选后使用下方手动填写的 pivotY，而不是自动计算")]
     public bool useManualPivotY = false;
-    [Tooltip("手动指定：船底恰好在水面时，本物体 pivot 的世界 Y 值")]
     public float manualPivotY = 0f;
+
+    [Header("四点 Gerstner 波浪与 VR 防晕设置 (NFR-04)")]
+    public bool enableWaveHydrodynamics = true;
+    public bool comfortMode = true;
+
+    public DragonRiverProfile ActiveRiverProfile { get; set; }
+    public float WaveClock { get; set; }
+    public float CurrentPitchDeg { get; private set; }
+    public float CurrentRollDeg { get; private set; }
+    public float CurrentWaveOffset { get; private set; }
 
     private Rigidbody _rb;
     private float _targetPivotY;
     private float _initialWaterSurfaceY;
     private bool _ready;
+    private Transform _visualHull;
+    private Quaternion _visualHullRest = Quaternion.identity;
 
     private void Awake()
     {
         _rb = GetComponent<Rigidbody>();
         _initialWaterSurfaceY = waterTransform != null ? waterTransform.position.y : waterSurfaceY;
         SetupRigidbody();
-        // 不在 Awake 计算 bounds，等 Start() 保证渲染器已初始化
     }
 
     private void Start()
     {
-        if (useManualPivotY)
-        {
-            _targetPivotY = manualPivotY;
-        }
-        else
-        {
-            _targetPivotY = ComputeTargetPivotY(_initialWaterSurfaceY);
-            // 打印供调试，确认计算是否合理
-            Debug.Log($"[BoatBuoyancy] targetPivotY = {_targetPivotY:F3}  (waterSurface={_initialWaterSurfaceY:F3})");
-        }
+        _targetPivotY = useManualPivotY ? manualPivotY : ComputeTargetPivotY(_initialWaterSurfaceY);
+        _visualHull = transform.Find("Player racing dragon boat");
+        if (_visualHull != null) _visualHullRest = _visualHull.localRotation;
+        if (ActiveRiverProfile == null) ActiveRiverProfile = DragonRiverProfile.ForStage(0);
         _ready = true;
     }
 
     private void SetupRigidbody()
     {
-        _rb.useGravity  = false;
+        _rb.useGravity = false;
         _rb.isKinematic = false;
-        _rb.mass        = mass;
-        _rb.drag        = linearDrag;
+        _rb.mass = mass;
+        _rb.drag = linearDrag;
         _rb.angularDrag = angularDrag;
         if (freezeRotation)
             _rb.constraints = RigidbodyConstraints.FreezeRotation;
+    }
+
+    public void ResetWaveAttitude()
+    {
+        CurrentPitchDeg = 0f;
+        CurrentRollDeg = 0f;
+        CurrentWaveOffset = 0f;
+        if (_visualHull != null) _visualHull.localRotation = _visualHullRest;
     }
 
     private void FixedUpdate()
@@ -79,49 +89,38 @@ public class BoatBuoyancy : MonoBehaviour
         if (!_ready || _rb == null || _rb.isKinematic) return;
 
         float currentSurface = waterTransform != null ? waterTransform.position.y : waterSurfaceY;
-        float surfaceDelta   = currentSurface - _initialWaterSurfaceY;
-        float target         = _targetPivotY + surfaceDelta;
+        float surfaceDelta = currentSurface - _initialWaterSurfaceY;
+        float nominalTarget = _targetPivotY + surfaceDelta;
 
-        float error = target - transform.position.y;
-        float velY  = _rb.velocity.y;
-        float force = error * buoyancySpring - velY * buoyancyDamping;
-        _rb.AddForce(Vector3.up * force, ForceMode.Force);
+        if (enableWaveHydrodynamics && ActiveRiverProfile != null)
+        {
+            var sol = DragonHydrodynamics.EvaluateFourPointBuoyancy(
+                transform.position, nominalTarget, _rb.velocity.y,
+                buoyancySpring, buoyancyDamping, WaveClock, ActiveRiverProfile, comfortMode);
+            _rb.AddForce(Vector3.up * sol.heaveForceNewtons, ForceMode.Force);
+            CurrentWaveOffset = sol.meanWaveOffsetMetres;
+            float smooth = 1f - Mathf.Exp(-Time.fixedDeltaTime * 6f);
+            CurrentPitchDeg = Mathf.Lerp(CurrentPitchDeg, sol.pitchDegrees, smooth);
+            CurrentRollDeg = Mathf.Lerp(CurrentRollDeg, sol.rollDegrees, smooth);
+            if (_visualHull == null) _visualHull = transform.Find("Player racing dragon boat");
+            if (_visualHull != null)
+                _visualHull.localRotation = _visualHullRest * Quaternion.Euler(CurrentRollDeg, 0f, CurrentPitchDeg);
+        }
+        else
+        {
+            float error = nominalTarget - transform.position.y;
+            float force = error * buoyancySpring - _rb.velocity.y * buoyancyDamping;
+            _rb.AddForce(Vector3.up * force, ForceMode.Force);
+        }
     }
 
     private float ComputeTargetPivotY(float surfaceY)
     {
         Renderer r = GetComponentInChildren<Renderer>();
-        if (r == null)
-        {
-            Debug.LogWarning("[BoatBuoyancy] 未找到 Renderer，将使用当前 Y 作为漂浮目标。");
-            return transform.position.y;
-        }
-
+        if (r == null) return transform.position.y;
         Bounds b = r.bounds;
-        // 安全检查：若 bounds 还是默认零值则不能使用
-        if (b.size == Vector3.zero)
-        {
-            Debug.LogWarning("[BoatBuoyancy] Renderer.bounds 为零，请勾选 useManualPivotY 并手动填写 pivotY。");
-            return transform.position.y;
-        }
-
+        if (b.size == Vector3.zero) return transform.position.y;
         float hullBottomOffset = b.min.y - transform.position.y;
-        float result = surfaceY - hullBottomOffset;
-        return result;
+        return surfaceY - hullBottomOffset;
     }
-
-#if UNITY_EDITOR
-    private void OnDrawGizmosSelected()
-    {
-        float sy = waterTransform != null ? waterTransform.position.y : waterSurfaceY;
-        Gizmos.color = new Color(0f, 0.8f, 1f, 0.4f);
-        Gizmos.DrawCube(new Vector3(transform.position.x, sy, transform.position.z),
-                        new Vector3(5f, 0.02f, 5f));
-        if (Application.isPlaying)
-        {
-            Gizmos.color = Color.yellow;
-            Gizmos.DrawWireSphere(new Vector3(transform.position.x, _targetPivotY, transform.position.z), 0.3f);
-        }
-    }
-#endif
 }

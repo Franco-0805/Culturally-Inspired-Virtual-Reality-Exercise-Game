@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using FYP2.AI;
 using FYP2.LocalData;
 using FYP2.Shared;
 using TMPro;
@@ -21,7 +22,9 @@ namespace FYP2.Hub
         public CulturalPortal[] portals;
         public Transform welcomeAnchor;
         public Transform entranceSpawn;
-        public bool HasModal=>modal&&modal.gameObject.activeSelf;
+        HubWristMenu wristMenu;
+        internal bool HasParkPanel => modal && modal.gameObject.activeSelf;
+        public bool HasModal => HasParkPanel || (wristMenu && wristMenu.IsOpen);
         public TMP_Text guideText,playerText;
         Canvas modal;
         TMP_Text progressHeading, progressSummary;
@@ -39,9 +42,12 @@ namespace FYP2.Hub
             yield return null;
             var returning=portals.FirstOrDefault(p=>p.gameId==SceneTravel.LastPortalId);
             SessionRig.Recenter(rig,head,returning?returning.returnSpawn.position:entranceSpawn?entranceSpawn.position:new Vector3(0,.04f,-11.6f),returning?returning.returnSpawn.eulerAngles.y:entranceSpawn?entranceSpawn.eulerAngles.y:0);
+            if(returning&&returning.gameId==SceneTravel.CulturalRoamingPortalId) returning.Cancel();
             Refresh();
             if(!ReturnToMainMenuButton.ReturnDirectlyToMainMenu)ShowProfiles();
             ReturnToMainMenuButton.ReturnDirectlyToMainMenu=false;
+            wristMenu = gameObject.AddComponent<HubWristMenu>();
+            wristMenu.Initialize(this);
         }
         void OnDestroy(){SessionLanguage.Changed-=Refresh;LocalGameDatabase.Changed-=Refresh;}
         public void Refresh()
@@ -54,7 +60,7 @@ namespace FYP2.Hub
                 var order=new[]{"lantern_riddle","tai_chi","dragonboat","wau_flying"};
                 string next=order.FirstOrDefault(id=>LocalGameDatabase.CompletedCount(id)==0);
                 var portal=portals.FirstOrDefault(p=>p.gameId==next);
-                if(guideText)guideText.text=SessionLanguage.Text("CHOOSE YOUR NEXT EXPERIENCE","选择你的下一段体验")+"\n\n"+(portal?SessionLanguage.Text("Suggested next: "+portal.titleEn,"建议下一站："+portal.titleZh):SessionLanguage.Text("You have visited every open experience.","你已体验所有开放项目。"))+"\n\n"+SessionLanguage.Text("Follow the themed signs. Walk closer, then confirm to enter.\nYou can visit in any order.","跟随主题路牌，走近后确认进入。\n所有体验都可以自由选择顺序。");
+                if(guideText)guideText.text=SessionLanguage.Text("CHOOSE YOUR NEXT EXPERIENCE","选择你的下一段体验")+"\n\n"+(portal?SessionLanguage.Text("Suggested next: "+portal.titleEn,"建议下一站："+portal.titleZh):SessionLanguage.Text("You have visited every open experience.","你已体验所有开放项目。"))+"\n\n"+SessionLanguage.Text("Walk up to an entrance, or raise your left hand and press Menu to choose a game.","走近入口即可进入，也可以抬起左手，按菜单键选游戏。");
             }
             catch(Exception)
             {
@@ -108,6 +114,7 @@ namespace FYP2.Hub
         }
         void Page(string title)
         {
+            if (wristMenu) wristMenu.Close();
             if(!modal)
             {
                 modal=GardenUI.Canvas("Cultural Park menu",transform,new Vector2(1000,760),.0018f,Camera.main,font);
@@ -145,10 +152,65 @@ namespace FYP2.Hub
         public void ShowHistory()
         {
             Page(SessionLanguage.Text("YOUR RECENT EXPERIENCES","你的近期体验"));
-            var records=LocalGameDatabase.History(null,8);string text=SessionLanguage.Text("Player: ","玩家：")+LocalGameDatabase.ActiveProfile.name+"\n\n";
+            var records=LocalGameDatabase.History(null,6);
+            var fit=AgentToolRegistry.GetFitnessStats().data;
+            var codex=LocalGameDatabase.GetCodex();
+            string text=SessionLanguage.Text("Player: ","玩家：")+LocalGameDatabase.ActiveProfile.name
+                +"   ·   ~"+((float)fit["totalKcal"]).ToString("0.0")+" kcal   ·   "
+                +SessionLanguage.Text("Codex ","图鉴 ")+codex.Count+"\n\n";
             foreach(var r in records){var p=portals.FirstOrDefault(x=>x.gameId==r.gameId);text+=(p?SessionLanguage.Text(p.titleEn,p.titleZh):r.gameId)+"   "+r.score+SessionLanguage.Text(" pts · "," 分 · ")+Mathf.RoundToInt(r.durationSeconds)+" s\n";}
             if(records.Count==0)text+=SessionLanguage.Text("Your completed games will appear here.","完成游戏后，成绩会显示在这里。");
-            GardenUI.Text("Records",page,text,new Vector2(0,20),new Vector2(870,450),29,font,GardenUI.Paper,TextAlignmentOptions.TopLeft);
+            GardenUI.Text("Records",page,text,new Vector2(0,55),new Vector2(870,350),28,font,GardenUI.Paper,TextAlignmentOptions.TopLeft);
+            GardenUI.Button("AI Coach",page,SessionLanguage.Text("ASK MASTER LIN (AI COACH)","请教林师傅（AI 教练）"),new Vector2(-220,-172),new Vector2(420,56),font,true).onClick.AddListener(()=>ShowAiCoach(AgentIntent.HubGreeting));
+            GardenUI.Button("Fitness Codex",page,SessionLanguage.Text("FITNESS & HERITAGE CODEX","健身数据与文化图鉴"),new Vector2(220,-172),new Vector2(420,56),font).onClick.AddListener(ShowFitnessDashboard);
+        }
+        public void ShowAiCoach(AgentIntent intent=AgentIntent.HubGreeting)
+        {
+            Page(SessionLanguage.Text("MASTER LIN · AI CULTURAL COACH","林师傅 · AI 文化健身教练"));
+            var settings=CulturalCoachAgent.LoadSettings();
+            var status=GardenUI.Text("Coach mode",page,"",new Vector2(0,242),new Vector2(870,36),22,font,GardenUI.Gold);
+            var reply=GardenUI.Text("Coach reply",page,SessionLanguage.Text("Consulting your telemetry…","正在分析你的运动与文化数据…"),new Vector2(0,72),new Vector2(860,260),28,font,GardenUI.Paper,TextAlignmentOptions.TopLeft);
+            void Apply(AgentResponse r)
+            {
+                if(!reply||!status)return;
+                reply.text=r.Localized(SessionLanguage.IsChinese);
+                string fb=r.usedFallback?SessionLanguage.Text(" · Fallback→Offline"," · 已熔断降级离线"):"";
+                status.text=SessionLanguage.Text("Engine: ","推理引擎：")+r.providerUsed+"  ·  Circuit: "+r.circuitState+fb;
+            }
+            CulturalCoachAgent.Shared.AskAsync(this,intent,Apply,scene:"hub");
+            GardenUI.Button("Coach diagnose",page,SessionLanguage.Text("DIAGNOSE MY SKILLS","诊断我的弱项"),new Vector2(-290,-106),new Vector2(275,54),font,true).onClick.AddListener(()=>ShowAiCoach(AgentIntent.DiagnoseWeakness));
+            GardenUI.Button("Coach fitness",page,SessionLanguage.Text("FITNESS SUMMARY","热量与体能统计"),new Vector2(0,-106),new Vector2(275,54),font).onClick.AddListener(()=>ShowAiCoach(AgentIntent.FitnessReport));
+            GardenUI.Button("Coach recommend",page,SessionLanguage.Text("NEXT SUGGESTION","推荐下一项体验"),new Vector2(290,-106),new Vector2(275,54),font).onClick.AddListener(()=>ShowAiCoach(AgentIntent.RecommendNext));
+            string modeLabel=settings.mode==AgentProviderMode.LocalOllama
+                ?SessionLanguage.Text("MODE: LOCAL OLLAMA (FREE) → SWITCH OFFLINE","引擎：本地免费 Ollama → 切纯离线")
+                :SessionLanguage.Text("MODE: OFFLINE ENGINE → TRY LOCAL OLLAMA","引擎：纯离线本地推理 → 尝试本地 Ollama");
+            GardenUI.Button("Toggle AI mode",page,modeLabel,new Vector2(0,-174),new Vector2(860,48),font).onClick.AddListener(()=>{
+                settings.mode=settings.mode==AgentProviderMode.OfflineOnly?AgentProviderMode.LocalOllama:AgentProviderMode.OfflineOnly;
+                CulturalCoachAgent.SaveSettings(settings);
+                CulturalCoachAgent.Shared.Breaker.Reset();
+                ShowAiCoach(intent);
+            });
+        }
+        public void ShowFitnessDashboard()
+        {
+            Page(SessionLanguage.Text("FITNESS & HERITAGE CODEX (FR-04)","运动体能与文化护照（FR-04）"));
+            var fit=AgentToolRegistry.GetFitnessStats().data;
+            var mastery=LocalGameDatabase.AllMastery();
+            var codex=LocalGameDatabase.GetCodex();
+            var sb=new System.Text.StringBuilder();
+            sb.AppendLine(SessionLanguage.Text(
+                $"Estimated Burn: {((float)fit["totalKcal"]):0.0} kcal  ·  Active: {((float)fit["totalMinutes"]):0.1} min  ·  Sessions: {(int)fit["sessionCount"]}",
+                $"累计估算消耗：{((float)fit["totalKcal"]):0.0} 千卡  ·  活跃时长：{((float)fit["totalMinutes"]):0.1} 分钟  ·  场次：{(int)fit["sessionCount"]}"));
+            sb.AppendLine();
+            sb.AppendLine(SessionLanguage.Text("SKILL MASTERY:","项目精通评级："));
+            if(mastery.Count==0)sb.AppendLine(SessionLanguage.Text("  Complete Dragon Boat or Lantern Riddles to build mastery ratings.","  完成赛龙舟或猜灯谜后即可生成技能精通评级。"));
+            else foreach(var m in mastery)sb.AppendLine($"  • {m.domain}: Grade {m.bestGrade}  (rating {m.rating:0.00}, n={m.samples})");
+            sb.AppendLine();
+            sb.AppendLine(SessionLanguage.Text($"HERITAGE CODEX ({codex.Count} unlocked):",$"文化护照图鉴（已解锁 {codex.Count} 项）："));
+            foreach(var c in codex.Take(5))sb.AppendLine("  ★ ["+c.category+"] "+SessionLanguage.Text(c.titleEn,c.titleZh));
+            if(codex.Count==0)sb.AppendLine(SessionLanguage.Text("  Solve lantern riddles and complete river stages to collect heritage entries.","  解开元宵灯谜或完成龙舟赛段即可点亮文化图鉴。"));
+            GardenUI.Text("Fitness body",page,sb.ToString(),new Vector2(0,52),new Vector2(860,360),25,font,GardenUI.Paper,TextAlignmentOptions.TopLeft);
+            GardenUI.Button("Open AI Coach",page,SessionLanguage.Text("ASK MASTER LIN FOR TRAINING PLAN","让林师傅制定训练建议"),new Vector2(0,-172),new Vector2(860,54),font,true).onClick.AddListener(()=>ShowAiCoach(AgentIntent.DiagnoseWeakness));
         }
         public void ShowSettings()
         {

@@ -49,11 +49,33 @@ namespace FYP2.Editor
                 {
                     var store=owner.AddComponent<SessionResultStore>();
                     store.Save(new SessionResult{sessionId=Guid.NewGuid().ToString("N"),gameId="lantern_riddle",culture="Chinese",score=90,accuracyOrCompletion=.9f,completedStages=3,totalStages=3});
-                    var saved=LocalGameDatabase.History("lantern_riddle").Single();
+                    var lantern=LocalGameDatabase.History("lantern_riddle").Single();
+                    var saved=lantern;
                     Check(Math.Abs(saved.completionRate-1)<.001f&&Math.Abs((float)saved.details["answerAccuracy"]-.9f)<.001f,"A finished lantern game retains 100% round completion separately from 90% answer accuracy");
                     store.Save(new SessionResult{sessionId=Guid.NewGuid().ToString("N"),gameId="tai_chi",culture="Chinese",score=100,accuracyOrCompletion=1,completedStages=6,totalStages=6});
                     saved=LocalGameDatabase.History("tai_chi").Single();
                     Check(saved.completionRate==1&&(string)saved.details["metric"]=="sequence_completion"&&saved.details["answerAccuracy"]==null,"Tai Chi stores sequence completion without inventing professional movement accuracy");
+                    var first=LocalGameDatabase.CreateProfile("Session Starter");
+                    var second=LocalGameDatabase.CreateProfile("Another Player");
+                    LocalGameDatabase.SelectProfile(first.id);
+                    var session=owner.AddComponent<SessionFlow>();
+                    session.gameId="tai_chi";
+                    session.BeginPlaying();
+                    LocalGameDatabase.SelectProfile(second.id);
+                    session.Complete(100,1,completedStages:6,totalStages:6);
+                    store.Save(session.Result);
+                    store.Save(session.Result);
+                    Check(store.Status==ResultSaveStatus.LocalSaved&&LocalGameDatabase.History().Count==0,
+                        "Changing active profile during a session cannot transfer its result");
+                    var captured=LocalGameDatabase.History("tai_chi",profileId:first.id).Single();
+                    Check(captured.sessionId==session.Result.sessionId&&(int)captured.details["metricVersion"]==1,
+                        "The starting profile owns one durable row with a versioned metric");
+                    File.WriteAllText(Path.Combine(dir,"metric-verification.json"),new JObject
+                    {
+                        {"lantern",new JObject{{"completedRounds",lantern.completedStages},{"totalRounds",lantern.totalStages},
+                            {"completion",lantern.completionRate},{"answerAccuracy",(float)lantern.details["answerAccuracy"]}}},
+                        {"taiChi",new JObject{{"completedMovements",captured.completedStages},{"totalMovements",captured.totalStages},{"completion",captured.completionRate}}}
+                    }.ToString());
                 }
                 finally{UnityEngine.Object.DestroyImmediate(owner);}
                 LocalGameDatabase.Close();File.WriteAllText(Path.Combine(dir,"blocked"),"file");LocalGameDatabase.VerificationPath=Path.Combine(dir,"blocked","save.db");rejected=false;

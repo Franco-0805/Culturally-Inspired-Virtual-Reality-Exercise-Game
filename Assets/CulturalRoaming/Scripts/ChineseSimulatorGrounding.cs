@@ -6,19 +6,19 @@ namespace CulturalRoaming
     public sealed class ChineseSimulatorGrounding : MonoBehaviour
     {
         CulturalRoamingModule module; CharacterController controller; Transform cameraTransform, rig;
-        Vector3 lastCamera, lastRig; bool initialized, simulated; float verticalSpeed; GuidedPrayerPresentation guidedPrayer; ArenaPlayerDefeat arenaDefeat; BuddhistPrayerZone buddhistPrayer;PagodaFortuneInteraction pagodaFortune;
+        Vector3 lastCamera, lastRig; bool initialized, simulated; float verticalSpeed; GuidedPrayerPresentation guidedPrayer; ArenaPlayerDefeat arenaDefeat;
         public void Initialize(CulturalRoamingModule owner)
         {
             module=owner; rig=owner.origin.transform; cameraTransform=owner.origin.Camera.transform;
             controller=owner.origin.GetComponent<CharacterController>();
-            guidedPrayer=owner.GetComponent<GuidedPrayerPresentation>();buddhistPrayer=FindObjectOfType<BuddhistPrayerZone>();pagodaFortune=FindObjectOfType<PagodaFortuneInteraction>();
+            guidedPrayer=owner.GetComponent<GuidedPrayerPresentation>();
 #if UNITY_EDITOR
             simulated=GameObject.Find("XR Device Simulator (Editor Only)")!=null;
 #endif
         }
         void LateUpdate()
         {
-            if(!simulated || !module || (!module.InChinese && !module.InMalay) || (guidedPrayer && guidedPrayer.IsActive) || (buddhistPrayer && buddhistPrayer.GestureActive) || (pagodaFortune && pagodaFortune.PrayerActive) || module.IsTravelling || !controller || !controller.enabled || !cameraTransform)
+            if(!simulated || !module || (!module.InChinese && !module.InMalay) || (guidedPrayer && guidedPrayer.IsActive) || module.IsTravelling || !controller || !controller.enabled || !cameraTransform)
             {initialized=false;verticalSpeed=0;return;}
             if(!arenaDefeat)arenaDefeat=module.GetComponent<ArenaPlayerDefeat>();
             if(arenaDefeat&&arenaDefeat.IsDowned){initialized=false;verticalSpeed=0;return;}

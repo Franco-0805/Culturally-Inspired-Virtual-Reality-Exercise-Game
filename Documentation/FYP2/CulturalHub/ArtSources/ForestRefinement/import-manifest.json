@@ -1,0 +1,395 @@
+[
+  {
+    "slug": "fern_02",
+    "name": "fern_02_b",
+    "fbx": "Assets/FYP2/Hub/Art/PolyHaven/fern_02/fern_02_b.fbx",
+    "triangles": 2384,
+    "materials": [
+      {
+        "albedo": "Assets/FYP2/Hub/Art/PolyHaven/fern_02/fern_02_diff_1k_rgba.png",
+        "arm": "fern_02_arm_1k.jpg",
+        "normal": "Assets/FYP2/Hub/Art/PolyHaven/fern_02/fern_02_nor_gl_1k.jpg",
+        "name": "fern_02",
+        "glass": false,
+        "cutout": true,
+        "metalSmooth": "Assets/FYP2/Hub/Art/PolyHaven/fern_02/fern_02_arm_1k_metal_smooth.png"
+      }
+    ]
+  },
+  {
+    "slug": "fern_02",
+    "name": "fern_02_c",
+    "fbx": "Assets/FYP2/Hub/Art/PolyHaven/fern_02/fern_02_c.fbx",
+    "triangles": 2248,
+    "materials": [
+      {
+        "albedo": "Assets/FYP2/Hub/Art/PolyHaven/fern_02/fern_02_diff_1k_rgba.png",
+        "arm": "fern_02_arm_1k.jpg",
+        "normal": "Assets/FYP2/Hub/Art/PolyHaven/fern_02/fern_02_nor_gl_1k.jpg",
+        "name": "fern_02",
+        "glass": false,
+        "cutout": true,
+        "metalSmooth": "Assets/FYP2/Hub/Art/PolyHaven/fern_02/fern_02_arm_1k_metal_smooth.png"
+      }
+    ]
+  },
+  {
+    "slug": "fern_02",
+    "name": "fern_02_a",
+    "fbx": "Assets/FYP2/Hub/Art/PolyHaven/fern_02/fern_02_a.fbx",
+    "triangles": 784,
+    "materials": [
+      {
+        "albedo": "Assets/FYP2/Hub/Art/PolyHaven/fern_02/fern_02_diff_1k_rgba.png",
+        "arm": "fern_02_arm_1k.jpg",
+        "normal": "Assets/FYP2/Hub/Art/PolyHaven/fern_02/fern_02_nor_gl_1k.jpg",
+        "name": "fern_02",
+        "glass": false,
+        "cutout": true,
+        "metalSmooth": "Assets/FYP2/Hub/Art/PolyHaven/fern_02/fern_02_arm_1k_metal_smooth.png"
+      }
+    ]
+  },
+  {
+    "slug": "fern_02",
+    "name": "fern_02_d",
+    "fbx": "Assets/FYP2/Hub/Art/PolyHaven/fern_02/fern_02_d.fbx",
+    "triangles": 816,
+    "materials": [
+      {
+        "albedo": "Assets/FYP2/Hub/Art/PolyHaven/fern_02/fern_02_diff_1k_rgba.png",
+        "arm": "fern_02_arm_1k.jpg",
+        "normal": "Assets/FYP2/Hub/Art/PolyHaven/fern_02/fern_02_nor_gl_1k.jpg",
+        "name": "fern_02",
+        "glass": false,
+        "cutout": true,
+        "metalSmooth": "Assets/FYP2/Hub/Art/PolyHaven/fern_02/fern_02_arm_1k_metal_smooth.png"
+      }
+    ]
+  },
+  {
+    "slug": "shrub_sorrel_01",
+    "name": "shrub_sorrel_01_k",
+    "fbx": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_k.fbx",
+    "triangles": 148,
+    "materials": [
+      {
+        "albedo": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_diff_1k_rgba.png",
+        "arm": "shrub_sorrel_01_arm_1k.jpg",
+        "normal": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_nor_gl_1k.jpg",
+        "name": "shrub_sorrel_01",
+        "glass": false,
+        "cutout": true,
+        "metalSmooth": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_arm_1k_metal_smooth.png"
+      }
+    ]
+  },
+  {
+    "slug": "shrub_sorrel_01",
+    "name": "shrub_sorrel_01_b",
+    "fbx": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_b.fbx",
+    "triangles": 414,
+    "materials": [
+      {
+        "albedo": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_diff_1k_rgba.png",
+        "arm": "shrub_sorrel_01_arm_1k.jpg",
+        "normal": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_nor_gl_1k.jpg",
+        "name": "shrub_sorrel_01",
+        "glass": false,
+        "cutout": true,
+        "metalSmooth": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_arm_1k_metal_smooth.png"
+      }
+    ]
+  },
+  {
+    "slug": "shrub_sorrel_01",
+    "name": "shrub_sorrel_01_a",
+    "fbx": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_a.fbx",
+    "triangles": 353,
+    "materials": [
+      {
+        "albedo": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_diff_1k_rgba.png",
+        "arm": "shrub_sorrel_01_arm_1k.jpg",
+        "normal": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_nor_gl_1k.jpg",
+        "name": "shrub_sorrel_01",
+        "glass": false,
+        "cutout": true,
+        "metalSmooth": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_arm_1k_metal_smooth.png"
+      }
+    ]
+  },
+  {
+    "slug": "shrub_sorrel_01",
+    "name": "shrub_sorrel_01_c",
+    "fbx": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_c.fbx",
+    "triangles": 284,
+    "materials": [
+      {
+        "albedo": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_diff_1k_rgba.png",
+        "arm": "shrub_sorrel_01_arm_1k.jpg",
+        "normal": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_nor_gl_1k.jpg",
+        "name": "shrub_sorrel_01",
+        "glass": false,
+        "cutout": true,
+        "metalSmooth": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_arm_1k_metal_smooth.png"
+      }
+    ]
+  },
+  {
+    "slug": "shrub_sorrel_01",
+    "name": "shrub_sorrel_01_d",
+    "fbx": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_d.fbx",
+    "triangles": 990,
+    "materials": [
+      {
+        "albedo": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_diff_1k_rgba.png",
+        "arm": "shrub_sorrel_01_arm_1k.jpg",
+        "normal": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_nor_gl_1k.jpg",
+        "name": "shrub_sorrel_01",
+        "glass": false,
+        "cutout": true,
+        "metalSmooth": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_arm_1k_metal_smooth.png"
+      }
+    ]
+  },
+  {
+    "slug": "shrub_sorrel_01",
+    "name": "shrub_sorrel_01_e",
+    "fbx": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_e.fbx",
+    "triangles": 503,
+    "materials": [
+      {
+        "albedo": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_diff_1k_rgba.png",
+        "arm": "shrub_sorrel_01_arm_1k.jpg",
+        "normal": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_nor_gl_1k.jpg",
+        "name": "shrub_sorrel_01",
+        "glass": false,
+        "cutout": true,
+        "metalSmooth": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_arm_1k_metal_smooth.png"
+      }
+    ]
+  },
+  {
+    "slug": "shrub_sorrel_01",
+    "name": "shrub_sorrel_01_f",
+    "fbx": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_f.fbx",
+    "triangles": 355,
+    "materials": [
+      {
+        "albedo": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_diff_1k_rgba.png",
+        "arm": "shrub_sorrel_01_arm_1k.jpg",
+        "normal": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_nor_gl_1k.jpg",
+        "name": "shrub_sorrel_01",
+        "glass": false,
+        "cutout": true,
+        "metalSmooth": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_arm_1k_metal_smooth.png"
+      }
+    ]
+  },
+  {
+    "slug": "shrub_sorrel_01",
+    "name": "shrub_sorrel_01_g",
+    "fbx": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_g.fbx",
+    "triangles": 71,
+    "materials": [
+      {
+        "albedo": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_diff_1k_rgba.png",
+        "arm": "shrub_sorrel_01_arm_1k.jpg",
+        "normal": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_nor_gl_1k.jpg",
+        "name": "shrub_sorrel_01",
+        "glass": false,
+        "cutout": true,
+        "metalSmooth": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_arm_1k_metal_smooth.png"
+      }
+    ]
+  },
+  {
+    "slug": "shrub_sorrel_01",
+    "name": "shrub_sorrel_01_h",
+    "fbx": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_h.fbx",
+    "triangles": 71,
+    "materials": [
+      {
+        "albedo": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_diff_1k_rgba.png",
+        "arm": "shrub_sorrel_01_arm_1k.jpg",
+        "normal": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_nor_gl_1k.jpg",
+        "name": "shrub_sorrel_01",
+        "glass": false,
+        "cutout": true,
+        "metalSmooth": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_arm_1k_metal_smooth.png"
+      }
+    ]
+  },
+  {
+    "slug": "shrub_sorrel_01",
+    "name": "shrub_sorrel_01_i",
+    "fbx": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_i.fbx",
+    "triangles": 63,
+    "materials": [
+      {
+        "albedo": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_diff_1k_rgba.png",
+        "arm": "shrub_sorrel_01_arm_1k.jpg",
+        "normal": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_nor_gl_1k.jpg",
+        "name": "shrub_sorrel_01",
+        "glass": false,
+        "cutout": true,
+        "metalSmooth": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_arm_1k_metal_smooth.png"
+      }
+    ]
+  },
+  {
+    "slug": "shrub_sorrel_01",
+    "name": "shrub_sorrel_01_j",
+    "fbx": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_j.fbx",
+    "triangles": 67,
+    "materials": [
+      {
+        "albedo": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_diff_1k_rgba.png",
+        "arm": "shrub_sorrel_01_arm_1k.jpg",
+        "normal": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_nor_gl_1k.jpg",
+        "name": "shrub_sorrel_01",
+        "glass": false,
+        "cutout": true,
+        "metalSmooth": "Assets/FYP2/Hub/Art/PolyHaven/shrub_sorrel_01/shrub_sorrel_01_arm_1k_metal_smooth.png"
+      }
+    ]
+  },
+  {
+    "slug": "pine_sapling_small",
+    "name": "pine_sapling_small_b",
+    "fbx": "Assets/FYP2/Hub/Art/PolyHaven/pine_sapling_small/pine_sapling_small_b.fbx",
+    "triangles": 11000,
+    "materials": [
+      {
+        "albedo": "Assets/FYP2/Hub/Art/PolyHaven/pine_sapling_small/pine_sapling_small_bark_diff_1k.jpg",
+        "arm": "pine_sapling_small_bark_arm_1k.jpg",
+        "normal": "Assets/FYP2/Hub/Art/PolyHaven/pine_sapling_small/pine_sapling_small_bark_nor_gl_1k.jpg",
+        "name": "pine_sapling_small_bark",
+        "glass": false,
+        "cutout": false,
+        "metalSmooth": "Assets/FYP2/Hub/Art/PolyHaven/pine_sapling_small/pine_sapling_small_bark_arm_1k_metal_smooth.png"
+      },
+      {
+        "albedo": "Assets/FYP2/Hub/Art/PolyHaven/pine_sapling_small/pine_sapling_small_twig_diff_1k_rgba.png",
+        "arm": "pine_sapling_small_twig_arm_1k.jpg",
+        "normal": "Assets/FYP2/Hub/Art/PolyHaven/pine_sapling_small/pine_sapling_small_twig_nor_gl_1k.jpg",
+        "name": "pine_sapling_small_twig",
+        "glass": false,
+        "cutout": true,
+        "metalSmooth": "Assets/FYP2/Hub/Art/PolyHaven/pine_sapling_small/pine_sapling_small_twig_arm_1k_metal_smooth.png"
+      }
+    ]
+  },
+  {
+    "slug": "pine_sapling_small",
+    "name": "pine_sapling_small_a",
+    "fbx": "Assets/FYP2/Hub/Art/PolyHaven/pine_sapling_small/pine_sapling_small_a.fbx",
+    "triangles": 10999,
+    "materials": [
+      {
+        "albedo": "Assets/FYP2/Hub/Art/PolyHaven/pine_sapling_small/pine_sapling_small_bark_diff_1k.jpg",
+        "arm": "pine_sapling_small_bark_arm_1k.jpg",
+        "normal": "Assets/FYP2/Hub/Art/PolyHaven/pine_sapling_small/pine_sapling_small_bark_nor_gl_1k.jpg",
+        "name": "pine_sapling_small_bark",
+        "glass": false,
+        "cutout": false,
+        "metalSmooth": "Assets/FYP2/Hub/Art/PolyHaven/pine_sapling_small/pine_sapling_small_bark_arm_1k_metal_smooth.png"
+      },
+      {
+        "albedo": "Assets/FYP2/Hub/Art/PolyHaven/pine_sapling_small/pine_sapling_small_twig_diff_1k_rgba.png",
+        "arm": "pine_sapling_small_twig_arm_1k.jpg",
+        "normal": "Assets/FYP2/Hub/Art/PolyHaven/pine_sapling_small/pine_sapling_small_twig_nor_gl_1k.jpg",
+        "name": "pine_sapling_small_twig",
+        "glass": false,
+        "cutout": true,
+        "metalSmooth": "Assets/FYP2/Hub/Art/PolyHaven/pine_sapling_small/pine_sapling_small_twig_arm_1k_metal_smooth.png"
+      }
+    ]
+  },
+  {
+    "slug": "pine_sapling_small",
+    "name": "pine_sapling_small_c",
+    "fbx": "Assets/FYP2/Hub/Art/PolyHaven/pine_sapling_small/pine_sapling_small_c.fbx",
+    "triangles": 10999,
+    "materials": [
+      {
+        "albedo": "Assets/FYP2/Hub/Art/PolyHaven/pine_sapling_small/pine_sapling_small_bark_diff_1k.jpg",
+        "arm": "pine_sapling_small_bark_arm_1k.jpg",
+        "normal": "Assets/FYP2/Hub/Art/PolyHaven/pine_sapling_small/pine_sapling_small_bark_nor_gl_1k.jpg",
+        "name": "pine_sapling_small_bark",
+        "glass": false,
+        "cutout": false,
+        "metalSmooth": "Assets/FYP2/Hub/Art/PolyHaven/pine_sapling_small/pine_sapling_small_bark_arm_1k_metal_smooth.png"
+      },
+      {
+        "albedo": "Assets/FYP2/Hub/Art/PolyHaven/pine_sapling_small/pine_sapling_small_twig_diff_1k_rgba.png",
+        "arm": "pine_sapling_small_twig_arm_1k.jpg",
+        "normal": "Assets/FYP2/Hub/Art/PolyHaven/pine_sapling_small/pine_sapling_small_twig_nor_gl_1k.jpg",
+        "name": "pine_sapling_small_twig",
+        "glass": false,
+        "cutout": true,
+        "metalSmooth": "Assets/FYP2/Hub/Art/PolyHaven/pine_sapling_small/pine_sapling_small_twig_arm_1k_metal_smooth.png"
+      }
+    ]
+  },
+  {
+    "slug": "wooden_lantern_01",
+    "name": "ForestLantern",
+    "fbx": "Assets/FYP2/Hub/Art/PolyHaven/wooden_lantern_01/ForestLantern.fbx",
+    "triangles": 8321,
+    "materials": [
+      {
+        "albedo": "Assets/FYP2/Hub/Art/PolyHaven/wooden_lantern_01/wooden_lantern_01_diff_1k.jpg",
+        "arm": "wooden_lantern_01_arm_1k.jpg",
+        "normal": "Assets/FYP2/Hub/Art/PolyHaven/wooden_lantern_01/wooden_lantern_01_nor_gl_1k.jpg",
+        "name": "wooden_lantern_01",
+        "glass": false,
+        "cutout": false,
+        "metalSmooth": "Assets/FYP2/Hub/Art/PolyHaven/wooden_lantern_01/wooden_lantern_01_arm_1k_metal_smooth.png"
+      },
+      {
+        "albedo": "Assets/FYP2/Hub/Art/PolyHaven/wooden_lantern_01/wooden_lantern_01_glass_diff_1k.jpg",
+        "arm": "wooden_lantern_01_glass_arm_1k.jpg",
+        "normal": "Assets/FYP2/Hub/Art/PolyHaven/wooden_lantern_01/wooden_lantern_01_glass_nor_gl_1k.jpg",
+        "name": "wooden_lantern_01_glass",
+        "glass": true,
+        "cutout": false,
+        "metalSmooth": "Assets/FYP2/Hub/Art/PolyHaven/wooden_lantern_01/wooden_lantern_01_glass_arm_1k_metal_smooth.png"
+      }
+    ]
+  },
+  {
+    "slug": "modular_wooden_pier",
+    "name": "ScannedBoardwalkPlank",
+    "fbx": "Assets/FYP2/Hub/Art/PolyHaven/modular_wooden_pier/ScannedBoardwalkPlank.fbx",
+    "triangles": 118,
+    "materials": [
+      {
+        "albedo": "Assets/FYP2/Hub/Art/PolyHaven/modular_wooden_pier/modular_wooden_pier_planks_diff_1k.jpg",
+        "arm": "modular_wooden_pier_planks_arm_1k.jpg",
+        "normal": "Assets/FYP2/Hub/Art/PolyHaven/modular_wooden_pier/modular_wooden_pier_planks_nor_gl_1k.jpg",
+        "name": "modular_wooden_pier_planks",
+        "glass": false,
+        "cutout": false,
+        "metalSmooth": "Assets/FYP2/Hub/Art/PolyHaven/modular_wooden_pier/modular_wooden_pier_planks_arm_1k_metal_smooth.png"
+      }
+    ]
+  },
+  {
+    "slug": "modular_wooden_pier",
+    "name": "ScannedFencePost",
+    "fbx": "Assets/FYP2/Hub/Art/PolyHaven/modular_wooden_pier/ScannedFencePost.fbx",
+    "triangles": 250,
+    "materials": [
+      {
+        "albedo": "Assets/FYP2/Hub/Art/PolyHaven/modular_wooden_pier/modular_wooden_pier_poles_diff_1k.jpg",
+        "arm": "modular_wooden_pier_poles_arm_1k.jpg",
+        "normal": "Assets/FYP2/Hub/Art/PolyHaven/modular_wooden_pier/modular_wooden_pier_poles_nor_gl_1k.jpg",
+        "name": "modular_wooden_pier_poles",
+        "glass": false,
+        "cutout": false,
+        "metalSmooth": "Assets/FYP2/Hub/Art/PolyHaven/modular_wooden_pier/modular_wooden_pier_poles_arm_1k_metal_smooth.png"
+      }
+    ]
+  }
+]

@@ -20,6 +20,28 @@ namespace FYP2.Editor
         public const string ScenePath = "Assets/Scenes_dst/TaiChiPractice.unity";
         const string Root = "Assets/FYP2/TaiChi";
         const string Rig = "Assets/Samples/XR Interaction Toolkit/2.6.5/Starter Assets/Prefabs/XR Interaction Setup.prefab";
+        const string PlayerAvatar = "Assets/Kevin Iglesias/Human Character Dummy/Prefabs/HumanDummy_M Blue.prefab";
+
+        [MenuItem("Tools/FYP2/Assign Tai Chi Player Avatar")]
+        public static void AssignPlayerAvatar()
+        {
+            var scene = EditorSceneManager.GetActiveScene();
+            if (EditorApplication.isPlaying || scene.path != ScenePath)
+                throw new InvalidOperationException("Open TaiChiPractice in Edit Mode first.");
+            var game = scene.GetRootGameObjects().Select(root => root.GetComponentInChildren<TaiChiPracticeGame>(true)).FirstOrDefault(g => g);
+            if (!game) throw new InvalidOperationException("Tai Chi practice controller is missing.");
+            SetPlayerAvatar(game);
+            EditorSceneManager.SaveScene(scene);
+        }
+
+        static void SetPlayerAvatar(TaiChiPracticeGame game)
+        {
+            var playerAvatar = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerAvatar);
+            if (!playerAvatar) throw new InvalidOperationException("The Tai Chi humanoid prefab is missing.");
+            var serializedGame = new SerializedObject(game);
+            serializedGame.FindProperty("playerAvatar").objectReferenceValue = playerAvatar;
+            serializedGame.ApplyModifiedProperties();
+        }
         [MenuItem("Tools/FYP2/Build Tai Chi Practice")]
         public static void Build()
         {
@@ -84,6 +106,7 @@ namespace FYP2.Editor
             panel.briefing = new LocalizedText("Three gentle hand-position exercises.\n\nWatch the guide, match the blue and gold targets, and hold both hands still. Keep every movement comfortable.", "三个轻缓的双手位置练习。\n\n观察示范，把双手放进蓝色和金色目标，稳定保持。动作以舒适为准。");
             panel.tutorial = new LocalizedText("1. Watch the guide, then select START HOLD.\n2. Blue is left; gold is right.\n3. Keep both hands inside for two seconds.\n\nUse RECENTER or +/- to adjust your reach.", "1. 观察示范，点击开始保持。\n2. 蓝色对应左手，金色对应右手。\n3. 双手进入目标，保持两秒。\n\n可以重新定位，或用 +/- 调整范围。");
             var game = root.AddComponent<TaiChiPracticeGame>(); game.flow = flow; game.sessionPanel = panel; game.font = font; game.playerRig = origin.transform; game.head = origin.Camera.transform;
+            SetPlayerAvatar(game);
             game.leftController = origin.GetComponentsInChildren<ActionBasedController>().First(c => c.name == "Left Controller");
             game.rightController = origin.GetComponentsInChildren<ActionBasedController>().First(c => c.name == "Right Controller");
             game.leftTarget = Target("Left target", "L", marker, font, root.transform); game.rightTarget = Target("Right target", "R", marker, font, root.transform);

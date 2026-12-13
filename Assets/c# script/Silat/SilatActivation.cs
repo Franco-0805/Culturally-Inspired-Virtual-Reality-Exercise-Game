@@ -1,4 +1,5 @@
 using TMPro;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
@@ -16,10 +17,15 @@ namespace Silat
         public Transform leftPalmContact, rightPalmContact;
         public SilatPracticeArea practiceArea;
         public bool HasFocus => focused;
+        public bool UsesBareHands => !DesktopPreview && handTracking != null && handTracking.UsesBareHands;
         public Vector3 LeftHandPosition => HandPosition(true);
         public Vector3 RightHandPosition => HandPosition(false);
+        internal SilatHandSample BareHand(bool left) => handTracking?.GetHand(left) ?? default;
+        public bool HandTracked(bool left) => UsesBareHands ? BareHand(left).HasPosition : ControllerTracked(left);
+
         Vector3 HandPosition(bool left)
         {
+            if (UsesBareHands) return BareHand(left).Position;
             var palm = left ? leftPalmContact : rightPalmContact;
             return palm && handVisuals && handVisuals.ShowingHands ? palm.position :
                 (left ? leftController.transform.position : rightController.transform.position);
@@ -28,11 +34,24 @@ namespace Silat
         {
             if (DesktopPreview) return true;
             var controller = left ? leftController : rightController;
+            if (!controller) return false;
             if (controller.currentControllerState.isTracked) return true;
             var action=controller.isTrackedAction.action;
             if(action!=null&&action.enabled&&action.ReadValue<float>()>.5f)return true;
             var device = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(left ? UnityEngine.XR.XRNode.LeftHand : UnityEngine.XR.XRNode.RightHand);
             return device.TryGetFeatureValue(UnityEngine.XR.CommonUsages.isTracked, out bool tracked) && tracked;
+        }
+
+        readonly List<UnityEngine.XR.InputDevice> devicesAtHand = new List<UnityEngine.XR.InputDevice>();
+
+        bool PhysicalControllerTracked(UnityEngine.XR.XRNode node)
+        {
+            UnityEngine.XR.InputDevices.GetDevicesAtXRNode(node, devicesAtHand);
+            foreach (var device in devicesAtHand)
+                if ((device.characteristics & UnityEngine.XR.InputDeviceCharacteristics.Controller) != 0 &&
+                    device.TryGetFeatureValue(UnityEngine.XR.CommonUsages.isTracked, out bool tracked) && tracked)
+                    return true;
+            return false;
         }
         [Header("Activation")]
         [Min(.1f)] public float holdSeconds = 2;
@@ -62,9 +81,16 @@ namespace Silat
         public bool DesktopPreview { get; set; }
         float held, countdown;
         bool focused = true;
+        SilatHandTracking handTracking;
+        bool wasUsingBareHands;
+        Transform leftControllerCursor, rightControllerCursor;
+        bool savedLeftCursorVisible, savedRightCursorVisible, controllerCursorsHidden;
 
         void Start()
         {
+            handTracking = new SilatHandTracking(head);
+            if (leftController) leftControllerCursor = leftController.transform.Find("Left Hand Cursor");
+            if (rightController) rightControllerCursor = rightController.transform.Find("Right Hand Cursor");
             if (!coach) coach = FindObjectOfType<SilatCoachPlayback>();
             if (!handVisuals) handVisuals = GetComponent<SilatHandVisuals>();
             startButton.onClick.AddListener(Begin);
@@ -72,18 +98,37 @@ namespace Silat
             rightTarget.onContact.AddListener(RightTouched);
             ResetSession();
         }
+
+        internal void HideControllerCursors(bool hide)
+        {
+            if (controllerCursorsHidden == hide) return;
+            controllerCursorsHidden = hide;
+            SetCursorVisibility(leftControllerCursor, hide, ref savedLeftCursorVisible);
+            SetCursorVisibility(rightControllerCursor, hide, ref savedRightCursorVisible);
+        }
+
+        static void SetCursorVisibility(Transform cursor, bool hide, ref bool wasVisible)
+        {
+            if (!cursor) return;
+            if (hide) wasVisible = cursor.gameObject.activeSelf;
+            cursor.gameObject.SetActive(!hide && wasVisible);
+        }
         void OnDestroy() { if (startButton) startButton.onClick.RemoveListener(Begin); if(leftTarget)leftTarget.onContact.RemoveListener(LeftTouched);if(rightTarget)rightTarget.onContact.RemoveListener(RightTouched); }
-        void LeftTouched(){if(!DesktopPreview)leftController.SendHapticImpulse(.25f,.06f);}
-        void RightTouched(){if(!DesktopPreview)rightController.SendHapticImpulse(.25f,.06f);}
+        void LeftTouched(){if(!DesktopPreview && !UsesBareHands)leftController.SendHapticImpulse(.25f,.06f);}
+        void RightTouched(){if(!DesktopPreview && !UsesBareHands)rightController.SendHapticImpulse(.25f,.06f);}
         void OnApplicationFocus(bool value)
         {
             focused = value;
-            if (!value) held = 0;
+            if (!value)
+            {
+                held = 0;
+                handTracking?.Stop();
+            }
             if (coach) coach.Paused = !value || (practiceArea && practiceArea.IsPaused);
             if (training) training.SetFocus(value);
         }
         void OnApplicationPause(bool value) { OnApplicationFocus(!value); }
-        void OnDisable() { held = 0; if (coach) coach.StopDemonstration(); }
+        void OnDisable() { held = 0; handTracking?.Stop(); if (coach) coach.StopDemonstration(); }
 
         public void ResetSession()
         {
@@ -96,7 +141,7 @@ namespace Silat
             startButton.gameObject.SetActive(true);
             buttonLabel.text = "START";
             title.text = "SILAT";
-            instruction.text = "Find your stance. Begin your warm-up.";
+            ShowStartInstructions();
             ShowProgress(0, "READY TO BEGIN");
         }
         public void Begin()
@@ -120,6 +165,16 @@ namespace Silat
         void Update()
         {
             if (!focused) return;
+            if (!DesktopPreview)
+                handTracking?.Update(this, UsesBareHands && !HandTracked(true) && !HandTracked(false) &&
+                    PhysicalControllerTracked(UnityEngine.XR.XRNode.LeftHand) &&
+                    PhysicalControllerTracked(UnityEngine.XR.XRNode.RightHand));
+            if (wasUsingBareHands != UsesBareHands)
+            {
+                wasUsingBareHands = UsesBareHands;
+                held = 0;
+                if (CurrentPhase == Phase.Ready) ShowStartInstructions();
+            }
             if(practiceArea && practiceArea.IsPaused){held=0;practiceArea.ShowPrompt();return;}
             if (CurrentPhase == Phase.Countdown)
             {
@@ -136,18 +191,24 @@ namespace Silat
                 return;
             }
             if (CurrentPhase != Phase.Holding) return;
-            bool tracked = ControllerTracked(true) && ControllerTracked(false);
+            bool tracked = HandTracked(true) && HandTracked(false);
             bool left = tracked && Vector3.Distance(LeftHandPosition, leftTarget.transform.position) <= targetRadius;
             bool right = tracked && Vector3.Distance(RightHandPosition, rightTarget.transform.position) <= targetRadius;
             held = left && right ? held + Time.deltaTime : 0;
             leftTarget.SetContact(left, HoldProgress);
             rightTarget.SetContact(right, HoldProgress);
             title.text = "ACTIVATE";
-            instruction.text = !tracked ? "Controller tracking lost. Bring both hands into view." :
-                left && right ? "Hold steady. You're almost there." : "Move BOTH hands into the rings. Pointing the ray does not count.";
+            instruction.text = !tracked ? "Tracking lost. Bring both hands into view." :
+                left && right ? "Hold steady. You're almost there." : "Move both palms into the rings.";
             ShowProgress(HoldProgress, $"HOLD {holdSeconds:0.#} SECONDS  /  {HoldProgress * 100:0}%");
             if (HoldProgress < 1) return;
             BeginWarmup();
+        }
+        void ShowStartInstructions()
+        {
+            instruction.text = UsesBareHands
+                ? "Hands detected. Look at START and pinch your thumb and index finger."
+                : "Bare hands recommended. Raise both hands to enable tracking, or select START with a controller.";
         }
         void BeginWarmup()
         {
@@ -170,7 +231,7 @@ namespace Silat
             coach.PlayWarmup(warmupSpeed);
             coach.Paused = !focused;
             title.text = "WARM-UP";
-            instruction.text = "Follow your coach at a comfortable pace.";
+            instruction.text = "Move freely on the mat. Try a few gentle arm movements before training begins.";
             ShowProgress(0, "WARM-UP IN PROGRESS");
         }
         void CompleteWarmup()

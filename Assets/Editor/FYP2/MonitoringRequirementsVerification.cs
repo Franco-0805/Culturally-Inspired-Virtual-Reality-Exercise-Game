@@ -10,6 +10,8 @@ using Unity.XR.CoreUtils;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Animations;
+using UnityEngine.Playables;
 using UnityEngine.InputSystem.XR;
 using UnityEngine.UI;
 using UnityEngine.XR.Interaction.Toolkit;
@@ -230,9 +232,16 @@ static class MonitoringRequirementsVerification
         PositionHead(rig, new Vector3(287.1f, 1.87f, 153.4f), new Vector3(287, 1.55f, 163));
         yield return null;
         Require(!historian.HistoryOpen, "History is closed before arrival at Padang Wau");
+        var guide = Object.FindObjectOfType<WauGuideCompanion>();
+        Require(guide != null && guide.GetComponentInChildren<SkinnedMeshRenderer>() != null, "Robot Kyle appears at the Wau entrance");
+        var kyleMaterial = guide.GetComponentInChildren<SkinnedMeshRenderer>().sharedMaterial;
+        Require(kyleMaterial.shader.name == "Standard" && kyleMaterial.shader.isSupported && kyleMaterial.mainTexture != null &&
+            guide.GetComponentInChildren<Animator>().isHuman, "Kyle has his textured material and humanoid rig");
+        AskWauGuide(flight, hand, view, guide, "Head into Padang Wau");
         PositionHead(rig, station, new Vector3(286.9f, 1.5f, 165.5f));
         yield return null;
         Require(historian.HistoryOpen && VisibleText(view).Contains("Kelantan"), "Arrival opens the Wau cultural history board");
+        Require(!guide.gameObject.activeSelf, "Kyle gives the history board space while it is open");
         var play = round.floatingStartObject.GetComponentInChildren<BoxCollider>();
         var playPosition = play.bounds.center;
         var handAtPlay = new Vector3(286.84f, 1.35f, 162.15f);
@@ -263,14 +272,35 @@ static class MonitoringRequirementsVerification
             yield break;
         }
 
+        var previousGuidePosition = guide.transform.position;
+        var secondStation = station + new Vector3(.35f, 0, -.35f);
+        PositionHead(rig, secondStation, playPosition + Vector3.up * .11f);
+        var movement = (AnimationMixerPlayable)typeof(WauGuideCompanion).GetField("locomotion", PrivateInstance).GetValue(guide);
+        float peakWalkWeight = 0f;
+        for (float until = Time.unscaledTime + 1.15f; Time.unscaledTime < until;)
+        {
+            peakWalkWeight = Mathf.Max(peakWalkWeight, movement.GetInputWeight(1));
+            yield return null;
+        }
+        Require(peakWalkWeight > .4f && movement.GetInputWeight(0) > .85f, "Kyle blends into a walk and settles back to idle");
+        Vector3 guideInView = view.transform.InverseTransformPoint(guide.transform.position);
+        Require(guideInView.x < -.25f && guideInView.z > .75f &&
+            Vector3.Distance(previousGuidePosition, guide.transform.position) > .18f,
+            "Kyle follows a player who moves and remains on the left");
         PositionHead(rig, station, playPosition + Vector3.up * .11f);
+        for (float until = Time.unscaledTime + .8f; Time.unscaledTime < until;) yield return null;
+        AskWauGuide(flight, hand, view, guide, "floating Play button");
         Aim(flight, hand, handAtPlay, playPosition, false);
         Capture(view, "fr12-wau-after-skip.png");
         Aim(flight, hand, handAtPlay, playPosition, true);
         Require(!round.floatingStartObject.activeSelf, "Play selection works after Skip");
         yield return null;
+        Require(guide.GetComponentsInChildren<TMP_Text>().All(label => label.name != "Wau Guide Answer"),
+            "The previous guide answer clears when Play is selected");
         var launchTarget = kite.transform.position;
         PositionHead(rig, station, launchTarget + Vector3.up * .22f);
+        for (float until = Time.unscaledTime + .5f; Time.unscaledTime < until;) yield return null;
+        AskWauGuide(flight, hand, view, guide, "Wau on its stand");
         Aim(flight, hand, handAtPlay, launchTarget, false);
         Aim(flight, hand, handAtPlay, launchTarget, true);
         Require(round.IsGameActive(), "The kite launches and starts the timed round after Skip");
@@ -278,11 +308,27 @@ static class MonitoringRequirementsVerification
         var flightView = new Vector3(287.10f, 1.90f, 158.90f);
         PositionHead(rig, flightView, field.transform.position - Vector3.up * 7);
         for (int i = 0; i < 8; i++) yield return null;
+        Require(guide.gameObject.activeSelf && !guide.TryHit(new Ray(view.transform.position,
+            (guide.transform.position - view.transform.position).normalized), 6, out _) &&
+            guide.GetComponentsInChildren<TMP_Text>().Length == 0, "Kyle stays visible during flight and cannot take the steering input");
         Capture(view, "fr12-wau-flight.png");
         round.StopGameStats();
         yield return null;
         Require(round.floatingStartObject.activeSelf && !historian.HistoryOpen, "Play is available for replay without reopening the history board");
+        AskWauGuide(flight, hand, view, guide, "woman by the pavilion");
         Record("PASS: FR-12 Skip, launch and replay paths.");
+    }
+
+    static void AskWauGuide(WauHandFlight flight, XRBaseController hand, Camera view, WauGuideCompanion guide, string expected)
+    {
+        Require(guide.gameObject.activeSelf, "Kyle is visible when asked about: " + expected);
+        var position = view.transform.TransformPoint(new Vector3(-.24f, -.20f, .48f));
+        Vector3 chest = guide.transform.position + Vector3.up * .12f;
+        Aim(flight, hand, position, chest, false);
+        Aim(flight, hand, position, chest, true);
+        var answer = guide.GetComponentsInChildren<TMP_Text>(false).FirstOrDefault(label => label.name == "Wau Guide Answer");
+        Require(answer != null && answer.text.Contains(expected), "Kyle gives the next step for the current stage: " + expected);
+        Aim(flight, hand, position, chest, false);
     }
 
     static void PositionHead(XROrigin rig, Vector3 position, Vector3 lookAt)

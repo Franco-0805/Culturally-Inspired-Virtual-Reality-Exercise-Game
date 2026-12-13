@@ -5,7 +5,7 @@ namespace FYP2.Dragon
     public sealed class DragonCrewRowing:MonoBehaviour
     {
         public DragonBoatFestival race;
-        // Setup seats use +1 at local +Z (left when facing the +X bow), -1 at -Z.
+        // Seats use +1 at local +Z (left when facing the +X bow), -1 at -Z.
         public int side=1;
         public float phaseOffset;
         public Transform paddle;
@@ -13,51 +13,88 @@ namespace FYP2.Dragon
         public Vector3 LowerGrip{get;private set;}
         public float GripError{get;private set;}
         public float BladeOutboardDistance{get;private set;}
-        Transform ownBoat,hips,spine,leftUpper,leftFore,leftHand,rightUpper,rightFore,rightHand;
-        Quaternion spineRest;
+        Transform ownBoat,hips,spine,chest,head,leftShoulder,rightShoulder,leftUpper,leftFore,leftHand,rightUpper,rightFore,rightHand;
+        Transform[] bones;Quaternion[] restRotations;Vector3 hipsRest;
+        readonly Transform[] thighs=new Transform[2],shins=new Transform[2],feet=new Transform[2];
+        readonly Vector3[] plantedFeet=new Vector3[2];readonly Quaternion[] plantedRotations=new Quaternion[2];
         void Start()
         {
-            Transform Bone(string name)=>GetComponentsInChildren<Transform>(true).FirstOrDefault(t=>t.name==name);
+            bones=GetComponentsInChildren<Transform>(true).Where(t=>t!=transform).ToArray();
+            restRotations=bones.Select(t=>t.localRotation).ToArray();
+            Transform Bone(string name)=>bones.FirstOrDefault(t=>t.name==name);
             ownBoat=GetComponentsInParent<Transform>().FirstOrDefault(t=>t.name.StartsWith("Rival team ")||t.name=="Player racing dragon boat");
-            hips=Bone("Hips");spine=Bone("Spine");leftUpper=Bone("UpperArm_L");leftFore=Bone("Forearm_L");leftHand=Bone("Hand_L");rightUpper=Bone("UpperArm_R");rightFore=Bone("Forearm_R");rightHand=Bone("Hand_R");if(spine)spineRest=spine.localRotation;
+            hips=Bone("Hips");spine=Bone("Spine");chest=Bone("Chest");head=Bone("Head");
+            leftShoulder=Bone("Shoulder_L");rightShoulder=Bone("Shoulder_R");
+            leftUpper=Bone("UpperArm_L");leftFore=Bone("Forearm_L");leftHand=Bone("Hand_L");
+            rightUpper=Bone("UpperArm_R");rightFore=Bone("Forearm_R");rightHand=Bone("Hand_R");
+            if(!hips||!ownBoat)return;
+            hipsRest=hips.localPosition;
+            for(int i=0;i<2;i++)
+            {
+                string suffix=i==0?"L":"R";thighs[i]=Bone("Thigh_"+suffix);shins[i]=Bone("Shin_"+suffix);feet[i]=Bone("Foot_"+suffix);
+                if(!feet[i])continue;
+                plantedFeet[i]=ownBoat.InverseTransformPoint(feet[i].position);
+                plantedRotations[i]=Quaternion.Inverse(ownBoat.rotation)*feet[i].rotation;
+            }
         }
         void LateUpdate()
         {
-            if(!hips||!race||!leftHand||!rightHand||!paddle)return;
-            float phase=Mathf.Repeat(race.CrewBeatPhase+phaseOffset,1);float reach=Mathf.Cos(phase*Mathf.PI*2)*.24f;
-            float lift=Mathf.Max(0,-Mathf.Sin(phase*Mathf.PI*2))*.23f;
-            Vector3 forward=Vector3.right,outward=Vector3.forward*side;
-            if(spine)spine.localRotation=spineRest*Quaternion.Euler(Mathf.Cos(phase*Mathf.PI*2)*4,side*2,0);
-            TopGrip=hips.position+forward*(.12f+reach)+outward*.24f+Vector3.up*(.59f+lift);
-            LowerGrip=TopGrip+outward*.24f-Vector3.up*.34f;
+            if(!hips||!ownBoat||!race||!leftHand||!rightHand||!paddle)return;
+            // Start from the authored seated pose so IK never accumulates twist.
+            for(int i=0;i<bones.Length;i++)bones[i].localRotation=restRotations[i];
+            hips.localPosition=hipsRest;
+            float angle=Mathf.Repeat(race.CrewBeatPhase+phaseOffset,1)*Mathf.PI*2;
+            float reach=Mathf.Cos(angle),recovery=Mathf.Max(0,-Mathf.Sin(angle));
+            Vector3 forward=ownBoat.right,up=ownBoat.up,lateral=ownBoat.forward,outward=lateral*side;
+            // Hinge at the catch, open the trunk on the drive, then recover above water.
+            hips.position+=forward*(reach*.022f)+up*(recovery*.004f);
+            Rotate(hips,lateral,-(2+reach*5));
+            Rotate(spine,lateral,-(3+reach*7));
+            Rotate(chest,lateral,-(1+reach*3));
+            Rotate(chest,up,side*(3+Mathf.Sin(angle)*6));
+            Rotate(head,lateral,(2+reach*5));
+            Protract(leftShoulder,leftUpper,forward,up,5+reach*3);
+            Protract(rightShoulder,rightUpper,forward,up,5+reach*3);
+            TopGrip=hips.position+forward*(.34f+reach*.16f)+outward*.18f+up*(.59f+recovery*.14f);
+            LowerGrip=TopGrip+outward*.24f-up*.34f;
             Vector3 shaft=(TopGrip-LowerGrip).normalized;
-            var rotation=Quaternion.LookRotation(Vector3.ProjectOnPlane(forward,shaft).normalized,shaft);
-            // The authored paddle's T grip is at local Y=+.28; both hands now lie on its actual shaft.
-            paddle.SetPositionAndRotation(TopGrip-shaft*.28f,rotation);
+            paddle.SetPositionAndRotation(TopGrip-shaft*.28f,Quaternion.LookRotation(Vector3.ProjectOnPlane(forward,shaft).normalized,shaft));
             bool leftOutside=Vector3.Dot(leftUpper.position-rightUpper.position,outward)>0;
-            Vector3 leftTarget=leftOutside?LowerGrip:TopGrip,rightTarget=leftOutside?TopGrip:LowerGrip;
-            Solve(leftUpper,leftFore,leftHand,leftTarget,hips.position+outward*.7f-forward*.22f+Vector3.up*.35f);
-            Solve(rightUpper,rightFore,rightHand,rightTarget,hips.position+outward*.7f-forward*.22f+Vector3.up*.35f);
-            OrientPalm(leftHand,shaft,forward);OrientPalm(rightHand,shaft,forward);
-            GripError=Mathf.Max(Vector3.Distance(leftHand.position,leftTarget),Vector3.Distance(rightHand.position,rightTarget));
-            var center=ownBoat?ownBoat.position:race.boat.transform.position;
-            BladeOutboardDistance=Vector3.Dot(paddle.TransformPoint(new Vector3(0,-.86f,0))-center,outward);
+            Vector3 outsidePole=hips.position+outward*.68f+forward*.22f+up*.46f;
+            Vector3 insidePole=hips.position-outward*.28f+forward*.42f+up*.61f;
+            const float palmOffset=.065f;
+            Vector3 lowerWrist=LowerGrip-shaft*palmOffset,topWrist=TopGrip+shaft*palmOffset;
+            Solve(leftUpper,leftFore,leftHand,leftOutside?lowerWrist:topWrist,leftOutside?outsidePole:insidePole);
+            Solve(rightUpper,rightFore,rightHand,leftOutside?topWrist:lowerWrist,leftOutside?insidePole:outsidePole);
+            OrientPalm(leftHand,leftOutside?shaft:-shaft,forward);OrientPalm(rightHand,leftOutside?-shaft:shaft,forward);
+            // Counter-solve the legs to keep the fitted shoes planted inside the hull.
+            for(int i=0;i<2;i++)if(feet[i])
+            {
+                Solve(thighs[i],shins[i],feet[i],ownBoat.TransformPoint(plantedFeet[i]),thighs[i].position+forward+up*.3f);
+                feet[i].rotation=ownBoat.rotation*plantedRotations[i];
+            }
+            GripError=Mathf.Max(Vector3.Distance(leftHand.position+(leftOutside?shaft:-shaft)*palmOffset,leftOutside?LowerGrip:TopGrip),Vector3.Distance(rightHand.position+(leftOutside?-shaft:shaft)*palmOffset,leftOutside?TopGrip:LowerGrip));
+            BladeOutboardDistance=Vector3.Dot(paddle.TransformPoint(new Vector3(0,-.86f,0))-ownBoat.position,outward);
         }
-        static void OrientPalm(Transform hand,Vector3 shaft,Vector3 forward)
+        static void Rotate(Transform bone,Vector3 axis,float degrees){if(bone)bone.rotation=Quaternion.AngleAxis(degrees,axis)*bone.rotation;}
+        static void Protract(Transform shoulder,Transform upper,Vector3 forward,Vector3 up,float degrees)
         {
-            // This source rig has rigid hands without finger bones; align the palm around the shaft.
-            hand.rotation=Quaternion.LookRotation(forward,shaft)*Quaternion.Euler(0,0,90);
+            if(!shoulder||!upper)return;
+            float sign=Mathf.Sign(Vector3.Dot(Vector3.Cross(up,upper.position-shoulder.position),forward));
+            Rotate(shoulder,up,degrees*sign);
         }
+        static void OrientPalm(Transform hand,Vector3 fingers,Vector3 forward){hand.rotation=Quaternion.LookRotation(forward,fingers);}
         static void Solve(Transform upper,Transform fore,Transform hand,Vector3 target,Vector3 pole)
         {
             if(!upper||!fore||!hand)return;
             float a=Vector3.Distance(upper.position,fore.position),b=Vector3.Distance(fore.position,hand.position);
-            Vector3 delta=target-upper.position;float distance=Mathf.Clamp(delta.magnitude,.03f,a+b-.001f);Vector3 direction=delta.normalized;
+            Vector3 delta=target-upper.position;
+            float distance=Mathf.Clamp(delta.magnitude,Mathf.Abs(a-b)+.002f,a+b-.002f);Vector3 direction=delta.normalized;
             Vector3 bend=Vector3.ProjectOnPlane(pole-upper.position,direction).normalized;if(bend.sqrMagnitude<.01f)bend=Vector3.up;
-            float along=(a*a-b*b+distance*distance)/(2*distance);float across=Mathf.Sqrt(Mathf.Max(0,a*a-along*along));
+            float along=(a*a-b*b+distance*distance)/(2*distance),across=Mathf.Sqrt(Mathf.Max(0,a*a-along*along));
             Vector3 elbow=upper.position+direction*along+bend*across;
             upper.rotation=Quaternion.FromToRotation(fore.position-upper.position,elbow-upper.position)*upper.rotation;
-            fore.rotation=Quaternion.FromToRotation(hand.position-fore.position,target-fore.position)*fore.rotation;
+            fore.rotation=Quaternion.FromToRotation(hand.position-fore.position,upper.position+direction*distance-fore.position)*fore.rotation;
         }
     }
 }

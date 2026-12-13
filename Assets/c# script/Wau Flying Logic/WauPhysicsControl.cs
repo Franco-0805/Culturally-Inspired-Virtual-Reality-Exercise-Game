@@ -35,6 +35,7 @@ public class WauPhysicsControl : MonoBehaviour
     private enum FlightState { Grounded, Flying, Returning }
     private FlightState flightState;
     private Transform handTransform;
+    private Transform lineTie;
     private float noiseTimer = 0f;
 
     private Vector3 lastPosition;        
@@ -45,7 +46,7 @@ public class WauPhysicsControl : MonoBehaviour
     private Quaternion spawnRotation;
     private bool hasTriggeredReturn = false; // 防止重复触发回航
 
-    void Start()
+    void Awake()
     {
         rb = GetComponent<Rigidbody>();
         kiteCollider = GetComponent<Collider>();
@@ -78,6 +79,17 @@ public class WauPhysicsControl : MonoBehaviour
         if (flightState == FlightState.Flying)
             impactVelocity = Vector3.ClampMagnitude(impactVelocity + velocity, 10f);
     }
+
+    public void SetLaunchStand(Vector3 position, Quaternion rotation)
+    {
+        spawnPosition = position;
+        spawnRotation = rotation;
+        transform.SetPositionAndRotation(position, rotation);
+        rb.position = position;
+        rb.rotation = rotation;
+    }
+
+    public void SetLineTie(Transform tie) => lineTie = tie;
 
     public bool LaunchFromHand(Transform grip, Vector3 target)
     {
@@ -234,7 +246,7 @@ public class WauPhysicsControl : MonoBehaviour
     private void DrawWindyLine()
     {
         Vector3 startPos = handTransform.position;
-        Vector3 endPos = transform.position;
+        Vector3 endPos = lineTie != null ? lineTie.position : transform.position;
         Vector3 sagDirection = Vector3.down; 
 
         for (int i = 0; i < lineSegments; i++)

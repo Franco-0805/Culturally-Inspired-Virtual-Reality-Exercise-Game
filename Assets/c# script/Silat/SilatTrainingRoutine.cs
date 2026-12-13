@@ -11,6 +11,7 @@ namespace Silat
         public AnimationClip animation;
         [Range(.1f, 1)] public float playbackSpeed = .8f;
         public Cue[] cues;
+        [SerializeField] TimingAccent[] timingAccents;
         [Tooltip("Clip time where scored practice begins. Negative uses the first cue after READY.")]
         public float scoringStartTime=-1;
         [Tooltip("Clip time where scored practice ends. Negative excludes RETURN TO STANDING.")]
@@ -32,6 +33,31 @@ namespace Silat
             public float time;
             public string title;
             [TextArea] public string instruction;
+        }
+
+        [Serializable]
+        struct TimingAccent
+        {
+            public float start;
+            public float end;
+            public float offset;
+        }
+
+        internal float SourceTime(float timelineTime)
+        {
+            if (timingAccents == null) return timelineTime;
+            foreach (var accent in timingAccents)
+            {
+                if (timelineTime <= accent.start || timelineTime >= accent.end) continue;
+                float span = accent.end - accent.start;
+                float phase = (timelineTime - accent.start) / span;
+                float envelope = Mathf.Sin(Mathf.PI * phase);
+                envelope *= envelope;
+                // Ease to the original time and speed at each cue, and keep the clip moving forward.
+                float offset = Mathf.Clamp(accent.offset, -.20f * span, .20f * span);
+                return timelineTime + offset * envelope * envelope;
+            }
+            return timelineTime;
         }
 
         public Cue At(float time)

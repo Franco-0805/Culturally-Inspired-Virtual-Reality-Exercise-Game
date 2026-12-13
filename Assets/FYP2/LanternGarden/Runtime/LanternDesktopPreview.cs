@@ -81,17 +81,35 @@ namespace FYP2.Lantern
                 (keys.wKey.isPressed ? 1 : 0) - (keys.sKey.isPressed ? 1 : 0));
             Vector3 velocity = (game.playerRig.right * move.x + game.playerRig.forward * move.y).normalized * movementSpeed;
             controller.Move((velocity + Vector3.down * 2) * Time.unscaledDeltaTime);
+            if (keys.eKey.wasPressedThisFrame) TouchNearestWick();
 #if UNITY_EDITOR
             if (keys.digit1Key.wasPressedThisFrame) Approach(0);
             if (keys.digit2Key.wasPressedThisFrame) Approach(1);
             if (keys.digit3Key.wasPressedThisFrame) Approach(2);
 #endif
         }
+        void TouchNearestWick()
+        {
+            LanternStation closest = null;
+            float nearest = 1.9f;
+            foreach (var station in game.stations)
+            {
+                float distance = game.DistanceTo(station);
+                if (distance >= nearest) continue;
+                closest = station;
+                nearest = distance;
+            }
+            if (!closest) return;
+            Vector3 wick = closest.WickPosition;
+            Vector3 movement = Vector3.up * .3f;
+            game.TryOpenFromTorchSweep(wick - movement, wick + movement);
+        }
+
         public void Approach(int index)
         {
             if (!Active || index < 0 || index >= game.stations.Length) return;
             bool enabled = controller && controller.enabled; if (enabled) controller.enabled = false;
-            game.playerRig.SetPositionAndRotation(game.stations[index].transform.position + Vector3.back * 2.5f + Vector3.up * .04f, Quaternion.identity);
+            game.playerRig.SetPositionAndRotation(game.stations[index].transform.position + Vector3.back * 1.75f + Vector3.up * .04f, Quaternion.identity);
             if (enabled) controller.enabled = true;
             ResetView();
         }
@@ -107,8 +125,8 @@ namespace FYP2.Lantern
             var style = new GUIStyle(GUI.skin.label) { fontSize = 15 };
             if (game.font && game.font.sourceFontFile) style.font = game.font.sourceFontFile;
             GUI.Label(new Rect(20, Screen.height - 35, Screen.width - 40, 25),
-                SessionLanguage.Text("DESKTOP PREVIEW   WASD: move   Hold right mouse: look   Left click: select   Esc: menu   1/2/3: visit lantern (Editor)",
-                    "键鼠预览   WASD 移动   按住鼠标右键转向   左键选择   Esc 菜单   1/2/3 快速到灯笼（编辑器）"), style);
+                SessionLanguage.Text("DESKTOP PREVIEW   WASD: move   Hold right mouse: look   Left click: select   E: touch wick   Esc: menu   1/2/3: visit lantern (Editor)",
+                    "键鼠预览   WASD 移动   按住鼠标右键转向   左键选择   E 碰灯芯   Esc 菜单   1/2/3 快速到灯笼（编辑器）"), style);
         }
     }
 }

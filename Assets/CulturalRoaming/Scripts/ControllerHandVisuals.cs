@@ -2,6 +2,7 @@ using System.Linq;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
+using UnityEngine.XR.Interaction.Toolkit.Inputs;
 
 namespace CulturalRoaming
 {
@@ -22,6 +23,8 @@ namespace CulturalRoaming
         Renderer[] rightControllerRenderers;
         FingerPose leftPose;
         FingerPose rightPose;
+        bool guidingPalms;
+        float palmBlend;
         float leftGrip;
         float rightGrip;
         float leftTarget;
@@ -30,6 +33,17 @@ namespace CulturalRoaming
         bool leftMalletGrip,rightMalletGrip;
         Transform leftSwordAttach, rightSwordAttach;
         Vector3 leftRestPosition,rightRestPosition;Quaternion leftRestRotation,rightRestRotation;
+
+        void Awake()
+        {
+            var modality = GetComponent<XRInputModalityManager>();
+            if (!modality || modality.leftHand || modality.rightHand) return;
+
+            // This rig uses controller poses for both its hands and its interactors.
+            modality.enabled = false;
+            if (modality.leftController) modality.leftController.SetActive(true);
+            if (modality.rightController) modality.rightController.SetActive(true);
+        }
 
         void Start()
         {
@@ -47,10 +61,52 @@ namespace CulturalRoaming
         {
             HideController(leftControllerInput, leftControllerRenderers);
             HideController(rightControllerInput, rightControllerRenderers);
-            leftGrip = Mathf.MoveTowards(leftGrip, leftTarget, Time.deltaTime * 5f);
-            rightGrip = Mathf.MoveTowards(rightGrip, rightTarget, Time.deltaTime * 5f);
-            leftPose?.Apply(leftGrip,leftMalletGrip);
-            rightPose?.Apply(rightGrip,rightMalletGrip);
+            UpdateFingers(Time.deltaTime);
+        }
+
+        internal void GuidePrayerPalms(bool visible) => guidingPalms = visible;
+
+        internal Transform PrayerController(bool left) => left ? leftController : rightController;
+
+        internal void PulsePrayerHand(bool left, float amplitude, float seconds)
+        {
+            var controller = left ? leftControllerInput : rightControllerInput;
+            if (controller) controller.SendHapticImpulse(amplitude, seconds);
+        }
+
+        internal (Transform Left, Transform Right) CreatePrayerHands(Transform guide, Material material)
+        {
+            return (Create(leftHandMesh, leftHand, "L_", -1), Create(rightHandMesh, rightHand, "R_", 1));
+
+            Transform Create(GameObject prefab, GameObject live, string prefix, int side)
+            {
+                if (!prefab || !live) return null;
+                var wrist = new GameObject(prefix + "Guide wrist").transform;
+                wrist.SetParent(guide, false);
+                wrist.localPosition = new Vector3(side * .053f, -.09f, 0);
+                // Attach aligns fingers with controller +Z and palms with -Y.
+                wrist.localRotation = Quaternion.LookRotation(new Vector3(-side * .14f, 1, .20f), Vector3.right * side);
+                var copy = Instantiate(prefab, wrist, false);
+                copy.transform.SetLocalPositionAndRotation(live.transform.localPosition, live.transform.localRotation);
+                new FingerPose(copy.transform, prefix).Apply(0, false, 1);
+                foreach (var renderer in copy.GetComponentsInChildren<Renderer>(true))
+                {
+                    renderer.sharedMaterial = material;
+                    renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    renderer.receiveShadows = false;
+                }
+                return wrist;
+            }
+        }
+
+        void UpdateFingers(float dt)
+        {
+            leftGrip = Mathf.MoveTowards(leftGrip, leftTarget, dt * 5f);
+            rightGrip = Mathf.MoveTowards(rightGrip, rightTarget, dt * 5f);
+            palmBlend = Mathf.MoveTowards(palmBlend, guidingPalms ? 1f : 0f, dt * 7f);
+            float blend = Mathf.SmoothStep(0, 1, palmBlend);
+            leftPose?.Apply(leftGrip, leftMalletGrip, leftTarget > 0 ? 0 : blend);
+            rightPose?.Apply(rightGrip, rightMalletGrip, rightTarget > 0 ? 0 : blend);
         }
 
         public void SetHoldingObject(Transform interactor, bool holding)
@@ -191,7 +247,7 @@ namespace CulturalRoaming
             struct Joint
             {
                 public Transform bone;
-                public Quaternion rest;
+                public Quaternion rest, prayer;
                 public Vector3 axis;
                 public float angle;
                 public float swordAngle;
@@ -212,6 +268,7 @@ namespace CulturalRoaming
 
                 var palm = Vector3.Cross(index.position - wrist.position, little.position - wrist.position).normalized;
                 if (Vector3.Dot(palm, thumb.position - wrist.position) < 0f) palm = -palm;
+                var forward = (middle.position - wrist.position).normalized;
                 foreach (var finger in new[] { "Index", "Middle", "Ring", "Little" })
                 {
                     var proximal = Find(finger + "Proximal");
@@ -221,31 +278,46 @@ namespace CulturalRoaming
                     if (!proximal || !intermediate || !distal || !tip) continue;
                     var direction = (tip.position - proximal.position).normalized;
                     var axis = Vector3.Cross(direction, palm).normalized;
-                    Add(proximal, axis, 58f,68f);
-                    Add(intermediate, axis, 72f,85f);
-                    Add(distal, axis, 40f,50f);
+                    // Align the first segment with the palm. Each later segment follows its
+                    // parent with a small bend, so the hand can turn freely with the controller.
+                    var first = intermediate.position - proximal.position;
+                    var second = distal.position - intermediate.position;
+                    var last = tip.position - distal.position;
+                    Add(proximal, axis, 58f, 68f, Quaternion.FromToRotation(first, forward));
+                    Add(intermediate, axis, 72f, 85f, Quaternion.FromToRotation(second, first));
+                    Add(distal, axis, 40f, 50f, Quaternion.FromToRotation(last, second));
                 }
 
                 var thumbDirection = (Find("ThumbTip")?.position ?? thumb.position) - thumb.position;
                 var thumbTowardPalm = middle.position - thumb.position;
                 var thumbAxis = Vector3.Cross(thumbDirection, thumbTowardPalm).normalized;
-                Add(Find("ThumbMetacarpal"), thumbAxis, 26f,20f);
-                Add(thumb, thumbAxis, 32f,38f);
-                Add(Find("ThumbDistal"), thumbAxis, 25f,30f);
+                var tuck = Quaternion.RotateTowards(Quaternion.identity,
+                    Quaternion.FromToRotation(thumbDirection, forward), 18f);
+                Add(Find("ThumbMetacarpal"), thumbAxis, 26f, 20f, tuck);
+                Add(thumb, thumbAxis, 32f, 38f, Quaternion.identity);
+                Add(Find("ThumbDistal"), thumbAxis, 25f, 30f, Quaternion.identity);
             }
 
-            void Add(Transform bone, Vector3 worldAxis, float angle,float swordAngle)
+            void Add(Transform bone, Vector3 worldAxis, float angle, float swordAngle, Quaternion alignment)
             {
                 if (!bone || worldAxis.sqrMagnitude < .01f) return;
+                var relaxed = Quaternion.AngleAxis(2f, worldAxis) * alignment * bone.rotation;
                 joints.Add(new Joint { bone = bone, rest = bone.localRotation,
+                    prayer = Quaternion.Inverse(bone.parent.rotation) * relaxed,
                     axis = bone.InverseTransformDirection(worldAxis), angle = angle, swordAngle=swordAngle });
             }
 
-            public void Apply(float grip,bool tight=false)
+            public void Apply(float grip, bool tight, float prayerBlend)
             {
                 foreach (var joint in joints)
-                    if (joint.bone)
-                        joint.bone.localRotation = joint.rest * Quaternion.AngleAxis((tight?joint.swordAngle:joint.angle) * grip, joint.axis);
+                {
+                    if (!joint.bone) continue;
+                    float angle = tight ? joint.swordAngle : joint.angle;
+                    var current = joint.rest * Quaternion.AngleAxis(angle * grip, joint.axis);
+                    joint.bone.localRotation = prayerBlend > 0
+                        ? Quaternion.Slerp(current, joint.prayer, prayerBlend)
+                        : current;
+                }
             }
         }
     }

@@ -2,7 +2,6 @@ using System;
 using System.Linq;
 using TMPro;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.UI;
@@ -20,13 +19,15 @@ namespace CulturalRoaming
         public int CompletedDraws {get;private set;}
         public string CurrentReading=>readingBody?readingBody.text:"";
         public bool PrayerActive=>presentation&&presentation.IsActive;
-        CulturalRoamingModule module;BuddhistDevotionPresentation presentation;BuddhistPrayerZone proxyZone;
+        CulturalRoamingModule module;BuddhistDevotionPresentation presentation;
+        readonly PrayerPracticeInput prayerInput = new PrayerPracticeInput();
+        XRBaseInteractor[] interactors;
         XRGrabInteractable grab;Rigidbody cylinderBody;ControllerHandVisuals handVisuals;
         TMP_Text prompt,readingBody,readingTitle;GameObject instructionPanel,readingPanel;
         XRBaseControllerInteractor holding;XRBaseControllerInteractor.InputTriggerType previousTrigger;
         XRRayInteractor hoverRay;bool previousForceGrab;
         Vector3 homePosition,lastSample,shakeDirection,returnStart;Quaternion homeRotation,returnRotation;
-        Vector3[] rayPositions;float dwell,travel,lastShake,drawAt,returnAt,droppedAt;int completedBefore,readingIndex=-1;
+        Vector3[] rayPositions;float travel,lastShake,drawAt,returnAt,droppedAt;int completedBefore,readingIndex=-1;
         bool requireExit,wasChinese,returnToReading;GameObject fallingStick;Rigidbody stickBody;Transform[] visibleSticks;int hiddenStick=-1;
         const float ExtractionSeconds = .23f;
         const float LandingClearance = .065f;
@@ -50,8 +51,8 @@ namespace CulturalRoaming
         {
             module=FindObjectOfType<CulturalRoamingModule>();if(!module||!cylinder||!prayerAnchor){enabled=false;return;}
             handVisuals=module.origin.GetComponent<ControllerHandVisuals>();
-            proxyZone=prayerAnchor.gameObject.AddComponent<BuddhistPrayerZone>();proxyZone.enabled=false;proxyZone.scriptureFont=font;
-            presentation=prayerAnchor.gameObject.AddComponent<BuddhistDevotionPresentation>();presentation.Initialize(module,proxyZone,altarTarget,false,"Take the cylinder from the table and gently shake it.");
+            interactors=module.origin.GetComponentsInChildren<XRBaseInteractor>(true);
+            presentation=prayerAnchor.gameObject.AddComponent<BuddhistDevotionPresentation>();presentation.Initialize(module,prayerAnchor,font,false,"Take the cylinder from the table and gently shake it.");
             cylinderBody=cylinder.GetComponent<Rigidbody>();homePosition=cylinder.position;homeRotation=cylinder.rotation;
             visibleSticks=cylinder.GetComponentsInChildren<Transform>().Where(t=>t.name.StartsWith("Bamboo slip ")).ToArray();
             grab=cylinder.gameObject.AddComponent<XRGrabInteractable>();grab.colliders.Clear();grab.colliders.Add(cylinder.GetComponent<Collider>());
@@ -74,23 +75,38 @@ namespace CulturalRoaming
         void Update()
         {
             if(!module||!instructionPanel)return;
+            prayerInput.Read(out bool confirm,out bool cancel);
             bool active=module.ChineseTasksActive;
             var camera=module.origin.Camera.transform;var delta=camera.position-prayerAnchor.position;float horizontal=new Vector2(delta.x,delta.z).magnitude;
             if(!active){if(wasChinese)ResetActivity();instructionPanel.SetActive(false);readingPanel.SetActive(false);wasChinese=false;return;}wasChinese=true;
             bool nearby=horizontal<5.5f&&Mathf.Abs(delta.y)<3.4f;
-            instructionPanel.SetActive(nearby&&CurrentPhase!=Phase.Reading);
-            if(!nearby){if(CurrentPhase!=Phase.AwaitPrayer)ResetActivity();dwell=0;requireExit=false;return;}
+            instructionPanel.SetActive(nearby&&CurrentPhase!=Phase.Reading&&CurrentPhase!=Phase.Praying);
+            if(!nearby){if(CurrentPhase!=Phase.AwaitPrayer)ResetActivity();requireExit=false;return;}
             var feet=module.origin.Camera.transform.position;bool inside=Mathf.Abs(feet.x-prayerAnchor.position.x)<.67f&&Mathf.Abs(feet.z-prayerAnchor.position.z)<.5f;
-            if(!inside&&CurrentPhase==Phase.AwaitPrayer){dwell=0;requireExit=false;}
+            if(!inside&&CurrentPhase==Phase.AwaitPrayer){requireExit=false;}
             switch(CurrentPhase)
             {
                 case Phase.AwaitPrayer:
-                    bool empty=!module.origin.GetComponentsInChildren<XRBaseInteractor>(true).Any(i=>i.hasSelection);
-                    if(inside&&!requireExit&&empty&&!(module.ChineseGuide&&module.ChineseGuide.IsOpen)){dwell+=Time.deltaTime;if(dwell>=3)BeginPrayer();}else if(!inside||!empty)dwell=0;
-                    SetPrompt(requireExit?"Step out of the golden area, then return when you wish to draw again.":dwell>0?$"Stand calmly with empty hands. Beginning bows in {Mathf.Max(0,3-dwell):0.0}s...":"Stand in the golden rectangle with empty hands. Remain for 3 seconds to bow before the Buddha.");break;
+                    bool empty = !interactors.Any(i => i && i.hasSelection);
+                    bool canBegin = inside && !requireExit && empty && !(module.ChineseGuide && module.ChineseGuide.IsOpen);
+                    if (canBegin && confirm) BeginPrayer();
+                    SetPrompt(requireExit ? "Step out of the golden area before trying again." :
+                        canBegin ? "Press A / P to begin three bows of respect." :
+                        "Enter the golden rectangle with empty hands to begin.");
+                    break;
                 case Phase.Praying:
-                    SetPrompt("Three bows of respect.\nWait until your hands return, then take the cylinder.");
-                    if(!presentation.IsActive){if(presentation.CompletedRituals>completedBefore){CurrentPhase=Phase.Ready;grab.enabled=true;}else{CurrentPhase=Phase.AwaitPrayer;dwell=0;requireExit=true;}}break;
+                    SetPrompt("Follow the steps on the practice card.");
+                    if (Mathf.Abs(delta.x) > 1f || Mathf.Abs(delta.z) > 1f) presentation.Cancel();
+                    if (!presentation.IsActive)
+                    {
+                        if (presentation.CompletedRituals > completedBefore)
+                        {
+                            CurrentPhase = Phase.Ready;
+                            grab.enabled = true;
+                        }
+                        else { CurrentPhase = Phase.AwaitPrayer; requireExit = false; }
+                    }
+                    break;
                 case Phase.Ready:SetPrompt("Take the fortune-stick cylinder from the table.\nGrip / G: take or release. Keep the cylinder upright.");RecoverDropped();break;
                 case Phase.Shaking:
                     SetPrompt($"Gently shake the cylinder back and forth.\nShake progress: {Mathf.Min(ShakeCount,3)} / 3   •   Grip / G: release");
@@ -99,16 +115,16 @@ namespace CulturalRoaming
                     SetPrompt("One stick is falling. Let it land to reveal your reading.");
                     UpdateDraw();break;
                 case Phase.Reading:
-                    if(Keyboard.current!=null&&Keyboard.current.escapeKey.wasPressedThisFrame)CloseReading();break;
+                    if(cancel)CloseReading();break;
                 case Phase.Returning:
                     float t=Mathf.Clamp01((Time.time-returnAt)/(returnToReading?.7f:1.1f));float ease=t*t*(3-2*t);
                     cylinderBody.position=Vector3.Lerp(returnStart,homePosition,ease)+Vector3.up*Mathf.Sin(Mathf.PI*t)*.15f;
                     cylinderBody.rotation=Quaternion.Slerp(returnRotation,homeRotation,ease);SetPrompt("Returning the cylinder to the table...");
-                    if(t>=1){cylinderBody.isKinematic=false;cylinderBody.useGravity=true;cylinderBody.collisionDetectionMode=CollisionDetectionMode.ContinuousDynamic;if(returnToReading){returnToReading=false;CurrentPhase=Phase.Reading;readingPanel.SetActive(true);instructionPanel.SetActive(false);}else{CurrentPhase=Phase.AwaitPrayer;dwell=0;requireExit=true;}}break;
+                    if(t>=1){cylinderBody.isKinematic=false;cylinderBody.useGravity=true;cylinderBody.collisionDetectionMode=CollisionDetectionMode.ContinuousDynamic;if(returnToReading){returnToReading=false;CurrentPhase=Phase.Reading;readingPanel.SetActive(true);instructionPanel.SetActive(false);}else{CurrentPhase=Phase.AwaitPrayer;requireExit=true;}}break;
             }
             if(!grab.isSelected&&CurrentPhase!=Phase.Returning&&CurrentPhase!=Phase.Drawing&&(cylinder.position-homePosition).sqrMagnitude>16)ResetCylinder();
         }
-        void BeginPrayer(){if(CurrentPhase!=Phase.AwaitPrayer)return;completedBefore=presentation.CompletedRituals;if(presentation.Begin(21)){CurrentPhase=Phase.Praying;dwell=0;}}
+        void BeginPrayer(){if(CurrentPhase!=Phase.AwaitPrayer)return;completedBefore=presentation.CompletedRituals;if(presentation.Begin()){CurrentPhase=Phase.Praying;}}
         void SampleShake(Vector3 position,float dt)
         {
             Vector3 motion=position-lastSample;lastSample=position;if(dt<=0||motion.magnitude>.45f){travel=0;shakeDirection=Vector3.zero;return;}
@@ -289,7 +305,7 @@ namespace CulturalRoaming
         public void CloseReading()
         {
             if(CurrentPhase!=Phase.Reading)return;readingPanel.SetActive(false);ClearStick();
-            CurrentPhase=Phase.AwaitPrayer;dwell=0;requireExit=true;ShakeCount=0;grab.enabled=false;
+            CurrentPhase=Phase.AwaitPrayer;requireExit=true;ShakeCount=0;grab.enabled=false;
         }
         void StartCylinderReturn(bool revealReading)
         {
@@ -300,7 +316,7 @@ namespace CulturalRoaming
         void ClearStick(){if(fallingStick)Destroy(fallingStick);fallingStick=null;stickBody=null;if(hiddenStick>=0&&hiddenStick<visibleSticks.Length)visibleSticks[hiddenStick].gameObject.SetActive(true);hiddenStick=-1;}
         void ReleaseHeldCylinder(){if(grab&&grab.interactionManager)while(grab.isSelected)grab.interactionManager.SelectExit(grab.interactorsSelecting[0],grab);RestoreGrip();RestoreRay();}
         void ResetCylinder(){ReleaseHeldCylinder();cylinderBody.isKinematic=false;cylinderBody.useGravity=true;cylinderBody.velocity=Vector3.zero;cylinderBody.angularVelocity=Vector3.zero;cylinderBody.position=homePosition;cylinderBody.rotation=homeRotation;Physics.SyncTransforms();}
-        void ResetActivity(){if(presentation)presentation.Cancel();ClearStick();if(grab){ResetCylinder();grab.enabled=false;}CurrentPhase=Phase.AwaitPrayer;ShakeCount=0;dwell=0;requireExit=false;returnToReading=false;if(readingPanel)readingPanel.SetActive(false);}
+        void ResetActivity(){if(presentation)presentation.Cancel();ClearStick();if(grab){ResetCylinder();grab.enabled=false;}CurrentPhase=Phase.AwaitPrayer;ShakeCount=0;requireExit=false;returnToReading=false;if(readingPanel)readingPanel.SetActive(false);}
         void SetPrompt(string text){prompt.text="<b>PAGODA · BOW & DRAW A STICK</b>\n"+text;}
         void BuildPanels()
         {

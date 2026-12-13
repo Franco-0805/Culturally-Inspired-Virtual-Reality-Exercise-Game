@@ -31,12 +31,21 @@ namespace FYP2.Shared
         Canvas compact;
         Button compactLanguage;
         string progressEn = "0 / 3 LANTERNS LIT", progressZh = "已点亮 0 / 3 盏灯";
+        LocalizedText tutorialEntryLabel;
+        bool fitIntroText;
         bool menuHeld;
         bool reviewing;
         public int ReviewPage { get; private set; }
         int reviewPages = 1;
         public System.Func<SessionSummaryView> SummaryProvider;
         public event System.Action NextRoundRequested;
+        public void ConfigureIntro(LocalizedText overview, LocalizedText instructions, LocalizedText enterLabel)
+        {
+            briefing = overview;
+            tutorial = instructions;
+            tutorialEntryLabel = enterLabel;
+            fitIntroText = true;
+        }
         void Start()
         {
             Build(); flow.Changed += OnPhase; SessionLanguage.Changed += Refresh;
@@ -93,7 +102,7 @@ namespace FYP2.Shared
         {
             reviewing = false; ReviewPage = 0;
             if (!FullPanel) return;
-            bool full = phase != SessionPhase.Playing && phase != SessionPhase.Exited;
+            bool full = phase != SessionPhase.Playing && phase != SessionPhase.Preparing && phase != SessionPhase.Exited;
             FullPanel.gameObject.SetActive(full); compact.gameObject.SetActive(phase == SessionPhase.Playing && showCompactStatus);
             if (full && head)
             {
@@ -121,6 +130,14 @@ namespace FYP2.Shared
             if (!FullPanel) return;
             BodyText.fontSize = 34;
             BodyText.lineSpacing = 0;
+            if (fitIntroText)
+            {
+                bool isIntro = flow.Phase == SessionPhase.Briefing || flow.Phase == SessionPhase.Tutorial;
+                BodyText.enableAutoSizing = isIntro;
+                BodyText.fontSizeMin = 26;
+                BodyText.fontSizeMax = 34;
+                BodyText.overflowMode = isIntro ? TextOverflowModes.Ellipsis : TextOverflowModes.Overflow;
+            }
             PrimaryButton.interactable = true;
             GardenUI.Label(LanguageButton, SessionLanguage.Text("中文", "ENGLISH"));
             GardenUI.Label(compactLanguage, SessionLanguage.Text("中文", "EN"));
@@ -137,7 +154,7 @@ namespace FYP2.Shared
                     GardenUI.Label(SecondaryButton, SessionLanguage.Text("SKIP & ENTER", "跳过教学并开始")); break;
                 case SessionPhase.Tutorial:
                     heading.text = SessionLanguage.Text("How to Play", "游戏玩法"); BodyText.text = tutorial.Value;
-                    GardenUI.Label(PrimaryButton, SessionLanguage.Text("ENTER THE GARDEN", "进入庭院"));
+                    GardenUI.Label(PrimaryButton, fitIntroText ? tutorialEntryLabel.Value : SessionLanguage.Text("ENTER THE GARDEN", "进入庭院"));
                     GardenUI.Label(SecondaryButton, SessionLanguage.Text("BACK", "返回介绍")); break;
                 case SessionPhase.Paused:
                     heading.text = SessionLanguage.Text("Take a moment", "休息片刻");

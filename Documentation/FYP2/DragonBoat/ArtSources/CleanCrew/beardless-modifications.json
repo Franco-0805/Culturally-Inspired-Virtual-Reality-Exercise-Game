@@ -1,0 +1,8 @@
+{
+  "beard_geometry_removed": true,
+  "anatomy_reference": "MakeHuman hm08 CC0 base mesh",
+  "facial_texture_faces_restored": 2462,
+  "bones": 19,
+  "unweighted_vertices": 0,
+  "shared_taichi_source_edited": false
+}

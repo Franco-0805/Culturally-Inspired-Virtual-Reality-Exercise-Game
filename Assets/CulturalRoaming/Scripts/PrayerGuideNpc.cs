@@ -76,7 +76,7 @@ namespace CulturalRoaming
         {
             if (!bubble || !module || !module.InMalay) return;
             teaching = true;
-            ShowMessage("You have completed the prayer demonstration. Turn a page of the Quran at the side of the prayer hall to continue.", 12f);
+            ShowMessage("Look down at the Quran in front of you. Point at a page and select it to turn it.", 12f);
             if (animator && animator.HasState(0, Animator.StringToHash("Talking")))
             {
                 animator.SetBool("Walking", false);

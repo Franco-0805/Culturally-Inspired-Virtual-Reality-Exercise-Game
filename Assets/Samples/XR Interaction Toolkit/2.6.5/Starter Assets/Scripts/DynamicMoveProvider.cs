@@ -10,6 +10,31 @@ namespace UnityEngine.XR.Interaction.Toolkit.Samples.StarterAssets
     /// </summary>
     public class DynamicMoveProvider : ActionBasedContinuousMoveProvider
     {
+        public bool UseWalkingResponse { get; set; }
+
+        float walkingInputStrength;
+        Vector2 lastWalkingDirection;
+
+        protected override Vector2 ReadInput()
+        {
+            var input = base.ReadInput();
+            if (!UseWalkingResponse) return input;
+
+            float strength = Mathf.Min(input.magnitude, 1f);
+            if (strength > 0f)
+                lastWalkingDirection = input.normalized;
+            float seconds = strength > walkingInputStrength ? .16f : .075f;
+            walkingInputStrength = Mathf.MoveTowards(walkingInputStrength, strength, Time.deltaTime / seconds);
+            return lastWalkingDirection * walkingInputStrength;
+        }
+
+        protected new void OnDisable()
+        {
+            base.OnDisable();
+            walkingInputStrength = 0f;
+            lastWalkingDirection = Vector2.zero;
+        }
+
         /// <summary>
         /// Defines which transform the XR Origin's movement direction is relative to.
         /// </summary>

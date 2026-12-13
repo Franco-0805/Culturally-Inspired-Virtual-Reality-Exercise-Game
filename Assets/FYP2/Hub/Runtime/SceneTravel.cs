@@ -1,6 +1,8 @@
 using System;
 using System.Collections;
 using System.IO;
+using System.Linq;
+using UnityEngine.XR.Interaction.Toolkit.Inputs.Simulation;
 using FYP2.Shared;
 using TMPro;
 using UnityEngine;
@@ -12,6 +14,8 @@ namespace FYP2.Hub
     public sealed class SceneTravel:MonoBehaviour
     {
         public const string HubScene="Main Menu Scence";
+        public const string CulturalRoamingScene="Cultural Roaming";
+        public const string CulturalRoamingPortalId="cultural_roaming";
         static SceneTravel instance;
         public static bool IsBusy {get;private set;}
         public static string LastPortalId {get;private set;}
@@ -48,7 +52,8 @@ namespace FYP2.Hub
             group.alpha=1;yield return null;
             // Retire the departing rig before input callbacks can reactivate its destroyed controller objects.
             foreach(var modality in FindObjectsOfType<UnityEngine.XR.Interaction.Toolkit.Inputs.XRInputModalityManager>())modality.enabled=false;
-            foreach(var simulator in FindObjectsOfType<UnityEngine.XR.Interaction.Toolkit.Inputs.Simulation.XRDeviceSimulator>())simulator.enabled=false;
+            var pausedSimulators = FindObjectsOfType<XRDeviceSimulator>().Where(simulator => simulator.isActiveAndEnabled).ToArray();
+            foreach (var simulator in pausedSimulators) simulator.enabled = false;
             yield return null;
             var op=SceneManager.LoadSceneAsync(scene,LoadSceneMode.Single);
             if(op!=null)while(!op.isDone){FollowHead();yield return null;}
@@ -59,6 +64,13 @@ namespace FYP2.Hub
             }
             yield return null;
             foreach(var manager in FindObjectsOfType<UnityEngine.XR.Interaction.Toolkit.Inputs.InputActionManager>())if(manager.isActiveAndEnabled)manager.EnableInput();
+            // The editor simulator may survive scene loads; reconnect it to the new rig.
+            foreach (var simulator in pausedSimulators)
+            {
+                if (!simulator || !simulator.gameObject.activeInHierarchy) continue;
+                if (Camera.main) simulator.cameraTransform = Camera.main.transform;
+                simulator.enabled = true;
+            }
             double duration=Time.realtimeSinceStartupAsDouble-started;
             try{Directory.CreateDirectory(Path.Combine(Application.persistentDataPath,"CulturalPark"));File.AppendAllText(Path.Combine(Application.persistentDataPath,"CulturalPark","load-times.csv"),DateTime.UtcNow.ToString("o")+","+scene+","+duration.ToString("0.000",System.Globalization.CultureInfo.InvariantCulture)+"\n");}catch(IOException){}
             for(float t=0;t<.22f;t+=Time.unscaledDeltaTime){group.alpha=1-Mathf.Clamp01(t/.22f);FollowHead();yield return null;}

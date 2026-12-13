@@ -238,7 +238,11 @@ namespace CulturalRoaming
             float warm = 1f - Mathf.Clamp01(Mathf.Abs(currentHour - 12f) / 6f);
             sun.intensity = Mathf.Lerp(.015f, 1.1f, daylight);
             sun.color = Color.Lerp(new Color(1f, .55f, .32f), new Color(1f, .92f, .79f), warm);
+#if UNITY_ANDROID && !UNITY_EDITOR
+            sun.shadows = LightShadows.None;
+#else
             sun.shadows = daylight > .04f ? LightShadows.Soft : LightShadows.None;
+#endif
             RenderSettings.ambientSkyColor = Color.Lerp(new Color(.035f, .055f, .11f), new Color(.65f, .76f, .85f), daylight);
             RenderSettings.ambientEquatorColor = Color.Lerp(new Color(.045f, .055f, .09f), new Color(.55f, .58f, .52f), daylight);
             RenderSettings.ambientGroundColor = Color.Lerp(new Color(.02f, .025f, .045f), new Color(.3f, .26f, .19f), daylight);
@@ -252,7 +256,11 @@ namespace CulturalRoaming
             {
                 moonLight.intensity = (module&&module.InChinese?.5f:.18f) * night;
                 moonLight.color = module&&module.InChinese?new Color(.66f,.75f,1f):new Color(.53f,.65f,1f);
+#if UNITY_ANDROID && !UNITY_EDITOR
+                moonLight.shadows = LightShadows.None;
+#else
                 moonLight.shadows=module&&module.InChinese?LightShadows.Soft:LightShadows.None;
+#endif
                 moonLight.transform.rotation = Quaternion.LookRotation(-moonDirection, Vector3.up);
             }
             float chineseNight=module&&module.InChinese?1-Mathf.SmoothStep(0,1,daylight):0;

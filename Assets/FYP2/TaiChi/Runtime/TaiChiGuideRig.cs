@@ -147,15 +147,19 @@ namespace FYP2.TaiChi
         void Rotate(Transform bone,float angle,Vector3 axis){bone.rotation=Quaternion.AngleAxis(angle,axis)*bone.rotation;}
         Vector3 Target(Vector3 relative)=>transform.position+new Vector3(relative.x,referenceHeight+relative.y,-relative.z)*demonstrationScale;
         static float KneeBend(Transform thigh,Transform shin,Transform foot)=>180-Vector3.Angle(thigh.position-shin.position,foot.position-shin.position);
-        static void SolveLimb(Transform upper,Transform lower,Transform end,Vector3 target,Vector3 bendDirection)
+        internal static void SolveLimb(Transform upper,Transform lower,Transform end,Vector3 target,Vector3 bendDirection)
         {
             Vector3 root=upper.position,direction=target-root;
             float a=Vector3.Distance(root,lower.position),b=Vector3.Distance(lower.position,end.position);
             if(a<.001f||b<.001f)return;
-            float length=Mathf.Clamp(direction.magnitude,Mathf.Abs(a-b)+.002f,a+b-.002f);direction.Normalize();target=root+direction*length;
+            float length=Mathf.Clamp(direction.magnitude,Mathf.Abs(a-b)+.002f,a+b-.002f);
+            direction=direction.sqrMagnitude>.000001f?direction.normalized:(end.position-root).normalized;
+            if(direction.sqrMagnitude<.001f)direction=upper.forward;
+            target=root+direction*length;
             float along=(a*a-b*b+length*length)/(2*length),bend=Mathf.Sqrt(Mathf.Max(0,a*a-along*along));
             Vector3 pole=Vector3.ProjectOnPlane(bendDirection,direction).normalized;
-            if(pole.sqrMagnitude<.001f)pole=Vector3.ProjectOnPlane(Vector3.forward,direction).normalized;
+            if(pole.sqrMagnitude<.001f)
+                pole=Vector3.ProjectOnPlane(Mathf.Abs(direction.y)<.8f?Vector3.up:Vector3.right,direction).normalized;
             Vector3 joint=root+direction*along+pole*bend;
             upper.rotation=Quaternion.FromToRotation(lower.position-root,joint-root)*upper.rotation;
             lower.rotation=Quaternion.FromToRotation(end.position-lower.position,target-lower.position)*lower.rotation;

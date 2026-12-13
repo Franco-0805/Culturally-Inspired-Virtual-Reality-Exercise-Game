@@ -1,5 +1,6 @@
 using System.Linq;
 using UnityEngine;
+using UnityEngine.XR;
 using UnityEngine.XR.Interaction.Toolkit;
 namespace FYP2.Lantern
 {
@@ -12,6 +13,41 @@ namespace FYP2.Lantern
         Vector3 homePosition;Quaternion homeRotation;
         float droppedAt;
         public bool IsCarried=>carriedHand|| (grab&&grab.isSelected);
+        public Vector3 TipPosition => flame ? flame.position : transform.TransformPoint(Vector3.up * .60f);
+        public Vector3 GripPosition
+        {
+            get
+            {
+                var controller = HoldingController;
+                return controller ? controller.transform.position : transform.position;
+            }
+        }
+
+        XRBaseController HoldingController
+        {
+            get
+            {
+                if (carriedHand) return carriedHand.GetComponentInParent<XRBaseController>();
+                if (grab && grab.interactorsSelecting.Count > 0)
+                    return grab.interactorsSelecting[0].transform.GetComponentInParent<XRBaseController>();
+                return null;
+            }
+        }
+
+        public bool TryGetTrackedTip(out Vector3 tip)
+        {
+            tip = TipPosition;
+            if (!IsCarried) return false;
+            var controller = HoldingController;
+            return !XRSettings.isDeviceActive || (controller && controller.currentControllerState.isTracked);
+        }
+
+        public void PulseContact()
+        {
+            var controller = HoldingController;
+            if (controller) controller.SendHapticImpulse(.40f, .095f);
+        }
+
         void Awake(){homePosition=transform.position;homeRotation=transform.rotation;droppedAt=Time.time;}
         void Update()
         {

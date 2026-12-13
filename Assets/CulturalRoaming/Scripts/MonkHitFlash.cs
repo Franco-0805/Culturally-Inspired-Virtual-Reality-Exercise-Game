@@ -5,7 +5,8 @@ namespace CulturalRoaming
     public sealed class MonkHitFlash : MonoBehaviour
     {
         Renderer[] renderers; MaterialPropertyBlock[][] original; Coroutine flash;
-        void Awake()
+        void Awake()=>RefreshRenderers();
+        public void RefreshRenderers()
         {
             renderers=GetComponentsInChildren<SkinnedMeshRenderer>(true);
             original=new MaterialPropertyBlock[renderers.Length][];

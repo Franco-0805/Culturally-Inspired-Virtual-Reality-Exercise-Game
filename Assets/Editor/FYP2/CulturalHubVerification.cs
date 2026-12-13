@@ -45,8 +45,8 @@ namespace FYP2.Editor
             Check(Mathf.Approximately(hub.rig.GetComponentInChildren<ActionBasedContinuousMoveProvider>().moveSpeed,2f),"The park continuous movement speed is 2 metres per second");
             Check(hub.rig.GetComponentsInChildren<ActionBasedController>().Count(c=>c.name=="Left Controller"||c.name=="Right Controller")==2&&Object.FindObjectOfType<XRDeviceSimulator>(),"Both native XR controllers and the original simulator are retained");
             Check(!hub.rig.GetComponentsInChildren<TunnelingVignetteController>(true).Any(c=>c.isActiveAndEnabled),"Movement vignette remains disabled");
-            Check(hub.portals.Length==5&&hub.portals.All(p=>Application.CanStreamedLevelBeLoaded(p.sceneName)),"All five theme stations reference enabled build scenes");
-            Check(hub.guideText.GetComponentsInParent<Canvas>().Length==1,"The park guide is available in world space");
+            Check(hub.portals.Length==6&&hub.portals.All(p=>Application.CanStreamedLevelBeLoaded(p.sceneName)),"All six theme stations reference enabled build scenes");
+            Check(hub.guideText&&hub.guideText.GetComponentsInParent<Canvas>().Length==1,"The park guide text is assigned and available in world space");
             hub.ShowProfiles();yield return null;yield return null;
             var input=hub.GetComponentsInChildren<TMP_InputField>().Single();input.onSelect.Invoke("");yield return null;
             Check(hub.keyboard.gameObject.activeInHierarchy,"Selecting the player-name field opens the preserved VR keyboard");
@@ -62,7 +62,7 @@ namespace FYP2.Editor
             var progress = hub.welcomeAnchor.Find("Game progress board");
             Check(progress && progress.GetComponentsInChildren<TMP_Text>().Count(t => t.name == "Play count" && t.text == "Not played") == 6,
                 "The welcome desk progress board shows six unplayed modules for a new profile");
-            foreach(string id in new[]{"lantern_riddle","tai_chi","dragonboat","wau_flying","silat"})
+            foreach(string id in new[]{"lantern_riddle","tai_chi","dragonboat","wau_flying","silat",SceneTravel.CulturalRoamingPortalId})
             {
                 hub=Object.FindObjectOfType<CulturalHubController>();hub.CloseMenu();var portal=hub.portals.Single(p=>p.gameId==id);
                 SessionRig.Recenter(hub.rig,hub.head,portal.approach.position+Vector3.up*.12f,hub.head.eulerAngles.y);yield return null;yield return null;yield return null;
@@ -85,10 +85,22 @@ namespace FYP2.Editor
                     var stats=Object.FindObjectOfType<WauGameStats>();stats.StartGameStats();stats.AddScore(735,null);stats.roundTime=60;stats.StopGameStats();stats.StopGameStats();
                     var rows=LocalGameDatabase.History("wau_flying");Check(rows.Count==1&&rows[0].score==735&&Mathf.Abs(rows[0].durationSeconds-60)<.01f,"The real Wau completion adapter saves one original-score round for the selected local player");
                 }
-                if(id=="silat")
+                if(id==SceneTravel.CulturalRoamingPortalId)
+                {
+                    var roaming=Object.FindObjectOfType<CulturalRoaming.CulturalRoamingModule>();
+                    Check(roaming&&roaming.origin&&roaming.hubArea.activeSelf,"Cultural Free Roaming opens its own lobby and XR rig");
+                    roaming.SelectMalay();
+                    roaming.origin.MoveCameraToWorldLocation(roaming.gateThreshold.position+Vector3.up*1.65f);
+                    wait=Wait(()=>roaming.InMalay&&!roaming.IsTravelling,"Enter the Malay coast");while(wait.MoveNext())yield return null;
+                    Check(roaming.malayArea.activeSelf&&!roaming.hubArea.activeSelf,"The Cultural Roaming entrance reaches the playable Malay coast");
+                    roaming.ReturnToHub();
+                    wait=Wait(()=>!roaming.InMalay&&!roaming.IsTravelling,"Return to the roaming lobby");while(wait.MoveNext())yield return null;
+                    Check(roaming.hubArea.activeSelf&&!roaming.malayArea.activeSelf,"The Malay coast can be left before returning to the main park");
+                }
+                if(id=="silat"||id==SceneTravel.CulturalRoamingPortalId)
                 {
                     for(int i=0;i<5;i++)yield return null;
-                    var back=Object.FindObjectsOfType<Button>().SingleOrDefault(b=>b.name=="Return to cultural park");Check(back,"The hub supplies a return button for the unchanged Silat prototype");back.onClick.Invoke();
+                    var back=Object.FindObjectsOfType<Button>().SingleOrDefault(b=>b.name=="Return to cultural park");Check(back,"The hub supplies a return button for "+id);back.onClick.Invoke();
                 }
                 else SceneTravel.ReturnToHub();
                 wait=Wait(()=>SceneManager.GetActiveScene().name==SceneTravel.HubScene&&!SceneTravel.IsBusy&&Object.FindObjectOfType<CulturalHubController>(),"Return from "+scene,70);while(wait.MoveNext())yield return null;
@@ -122,7 +134,7 @@ namespace FYP2.Editor
             LocalGameDatabase.SelectProfile(profile.id);
             hub.ShowHistory();yield return null;FYP2ExpansionCapture.Shot(hub.head.position,hub.head.rotation,75,Output+"/04-local-history.png");hub.CloseMenu();
             Check(LocalGameDatabase.History().Count==2&&LocalGameDatabase.History("lantern_riddle").Count==0&&LocalGameDatabase.History("tai_chi").Count==0,"Only the two deliberately completed adapter-test rounds are stored; tutorial-only visits create no result");
-            checks.Add("Headset tracking, PICO mapping, comfort, cold build loads and frame rate require physical hardware testing.");
+            checks.Add("Headset tracking, controller mapping, comfort, cold build loads and frame rate require physical hardware testing.");
         }
         static void Finish(Exception failure)
         {

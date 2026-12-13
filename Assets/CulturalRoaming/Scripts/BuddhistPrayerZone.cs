@@ -4,7 +4,7 @@ using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
 namespace CulturalRoaming
 {
-    /// <summary>A roomy devotional area: dwell, three guided prostrations, then manual wooden-fish practice.</summary>
+    /// <summary>Explicitly starts three player-led bows inside the devotional area.</summary>
     [DefaultExecutionOrder(2000)]
     public sealed class BuddhistPrayerZone : MonoBehaviour
     {
@@ -12,39 +12,50 @@ namespace CulturalRoaming
         public Texture2D scriptReference;
         public Shader scriptShader;
         public Vector2 size=new Vector2(2.2f,2.4f);
-        public float holdSeconds=3f,gestureSeconds=26f;
         public bool PlayerInside {get;private set;}
         public bool GestureActive {get;private set;}
         public int ActivationCount {get;private set;}
-        public float HeldSeconds {get;private set;}
         public BuddhistDevotionPresentation Presentation {get;private set;}
         CulturalRoamingModule module;
         GameObject effect;Transform[] glyphs;Material[] glyphMaterials;Material lineMaterial;LineRenderer border;
-        ParticleSystem borderParticles;float nextParticle;bool activatedThisVisit;
-        XRGrabInteractable mallet;bool woodenFishVisit;
+        ParticleSystem borderParticles;
+        float nextParticle;
+        readonly PrayerPracticeInput input = new PrayerPracticeInput();
+        XRBaseInteractor[] interactors;
         void Start()
         {
             module=FindObjectOfType<CulturalRoamingModule>();if(!module){enabled=false;return;}
-            if(gestureSeconds<20)gestureSeconds=26;
-            Presentation=GetComponent<BuddhistDevotionPresentation>();if(!Presentation)Presentation=gameObject.AddComponent<BuddhistDevotionPresentation>();Presentation.Initialize(module,this);
+            Presentation=GetComponent<BuddhistDevotionPresentation>();if(!Presentation)Presentation=gameObject.AddComponent<BuddhistDevotionPresentation>();Presentation.Initialize(module,transform,scriptureFont);
+            interactors=module.origin.GetComponentsInChildren<XRBaseInteractor>(true);
             CreateBorder();CreateEffect();
         }
         void Update()
         {
-            if(!module||!module.ChineseTasksActive||module.IsTravelling||!module.origin||!module.origin.Camera){ResetVisit();return;}
-            if(GestureActive&&!Presentation.IsActive){GestureActive=false;if(effect)effect.SetActive(false);}
-            if(!GestureActive){
-                var feet=module.origin.Camera.transform.position-Vector3.up*module.origin.CameraInOriginSpaceHeight;var p=transform.InverseTransformPoint(feet);
-                PlayerInside=Mathf.Abs(p.x)<=size.x*.5f&&Mathf.Abs(p.z)<=size.y*.5f&&Mathf.Abs(p.y)<=.8f;
-                if(!PlayerInside){ResetVisit();return;}
-                // Aiming at or taking the mallet commits this visit to manual practice.
-                // Dropping it must not start a bow while the player is still at the altar.
-                if(MalletInUse())woodenFishVisit=true;
-                if(!activatedThisVisit&&!woodenFishVisit&&!HandsBusy()){
-                    HeldSeconds+=Time.deltaTime;
-                    if(HeldSeconds>=holdSeconds&&Presentation.Begin(gestureSeconds)){activatedThisVisit=true;GestureActive=true;ActivationCount++;}
-                }else if(!activatedThisVisit)HeldSeconds=0;
+            input.Read(out bool confirm, out _);
+            if (!module || !module.ChineseTasksActive || !module.origin || !module.origin.Camera)
+            {
+                ResetVisit();
+                return;
             }
+
+            var view = module.origin.Camera.transform;
+            var feet = view.position - Vector3.up * module.origin.CameraInOriginSpaceHeight;
+            var p = transform.InverseTransformPoint(feet);
+            PlayerInside = Mathf.Abs(p.x) <= size.x * .5f &&
+                Mathf.Abs(p.z) <= size.y * .5f && Mathf.Abs(p.y) <= .8f;
+            bool canPray = PlayerInside && !(module.ChineseGuide && module.ChineseGuide.IsOpen) &&
+                !interactors.Any(i => i && i.hasSelection);
+            if (!PlayerInside && Presentation.IsActive) Presentation.Cancel();
+
+            GestureActive = Presentation.IsActive;
+            Presentation.OfferStart(canPray);
+            if (canPray && confirm && !GestureActive && Presentation.Begin())
+            {
+                GestureActive = true;
+                ActivationCount++;
+            }
+
+            if (!PlayerInside) return;
             if(borderParticles&&Time.time>=nextParticle){
                 if(!borderParticles.isPlaying)borderParticles.Play();nextParticle=Time.time+.12f;
                 float x=Random.Range(-size.x*.5f,size.x*.5f),z=Random.Range(-size.y*.5f,size.y*.5f);
@@ -60,13 +71,13 @@ namespace CulturalRoaming
             effect.transform.position=view.position+forward*.72f+Vector3.up*.10f;
             for(int i=0;i<glyphs.Length;i++){if(!glyphs[i])continue;float a=Time.time*.5f+i*Mathf.PI*2/glyphs.Length;glyphs[i].position=effect.transform.position+view.right*(Mathf.Cos(a)*.35f)+Vector3.up*(Mathf.Sin(a)*.16f);glyphs[i].rotation=Quaternion.LookRotation(glyphs[i].position-view.position,view.up);}
         }
-        bool MalletInUse()
+        void ResetVisit()
         {
-            if(!mallet){var prop=GameObject.Find("Wooden Fish Mallet");if(prop)mallet=prop.GetComponent<XRGrabInteractable>();}
-            return mallet&&(mallet.isSelected||mallet.isHovered);
+            if (Presentation) Presentation.Cancel();
+            GestureActive = false;
+            PlayerInside = false;
+            if (effect) effect.SetActive(false);
         }
-        bool HandsBusy()=>module.origin.GetComponentsInChildren<XRBaseInteractor>(true).Any(i=>i.hasSelection);
-        void ResetVisit(){if(Presentation&&Presentation.IsActive)Presentation.Cancel();GestureActive=false;PlayerInside=false;HeldSeconds=0;activatedThisVisit=false;woodenFishVisit=false;if(effect)effect.SetActive(false);}
         void CreateBorder()
         {
             var go=new GameObject("Prayer zone outline");go.transform.SetParent(transform,false);border=go.AddComponent<LineRenderer>();border.useWorldSpace=false;border.loop=true;border.positionCount=4;border.widthMultiplier=.018f;lineMaterial=new Material(Shader.Find("Sprites/Default"));border.sharedMaterial=lineMaterial;border.startColor=border.endColor=new Color(.9f,.72f,.36f,.65f);

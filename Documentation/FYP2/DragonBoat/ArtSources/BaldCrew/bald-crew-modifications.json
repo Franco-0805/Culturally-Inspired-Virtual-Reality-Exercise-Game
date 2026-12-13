@@ -1,0 +1,14 @@
+{
+  "source": "Hipuff Village head, CC BY 4.0; derived from project WhiteMaster",
+  "skin_srgb": [
+    0.7490196228027344,
+    0.5568627715110779,
+    0.4901961088180542
+  ],
+  "side_back_hair_faces_replaced": 290,
+  "total_bald_scalp_faces": 1754,
+  "bones": 19,
+  "unweighted_vertices": 0,
+  "lower_body_geometry_unchanged": true,
+  "shared_taichi_source_edited": false
+}

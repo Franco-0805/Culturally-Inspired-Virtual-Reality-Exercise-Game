@@ -1,5 +1,8 @@
 using System.Linq;
+using FYP2.AI;
+using FYP2.LocalData;
 using FYP2.Shared;
+using Newtonsoft.Json.Linq;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -24,6 +27,14 @@ namespace FYP2.TaiChi
         [Min(.05f)] public float positionTolerance = .14f;
         [Min(.5f)] public float requiredHoldSeconds = 17;
         [Min(1)] public float successDisplaySeconds = 2;
+        [SerializeField] bool teachingMirrorEnabled = true;
+        [SerializeField] GameObject playerAvatar;
+        static readonly Vector3 MirrorOffset = new Vector3(.81f, -.38f, 2.12f);
+        enum HeightCue { InRange, Lower, Raise }
+        public TaiChiFootwork CameraFootwork => cameraCoach?.Footwork;
+#if UNITY_EDITOR
+        public void SetCameraForVerification(System.Func<ITaiChiPoseSource> open) => cameraCoach.OpenDevice = open;
+#endif
         public int PoseIndex { get; private set; }
         public int CompletedPoses { get; private set; }
         public float HeldSeconds { get; private set; }
@@ -39,9 +50,9 @@ namespace FYP2.TaiChi
         public Button PracticeButton { get; private set; }
         public Button RecenterButton { get; private set; }
         public TMP_Text StatusText { get; private set; }
-        TMP_Text poseTitle, instructions, rangeText,footCue;
+        TMP_Text poseTitle, progressText, rangeText;
         RectTransform fill;
-        Button less, more;
+        Button less, more, menu;
         Vector3 anchor;
         Quaternion anchorRotation;
         bool calibrated;
@@ -52,36 +63,79 @@ namespace FYP2.TaiChi
         TaiChiRoutine.Frame motion;
         Transform leftUpper, leftLower, rightUpper, rightLower, leftGuideHand, rightGuideHand;
         TaiChiGuideRig guideRig;
+        TaiChiTeachingMirror mirror;
+        TaiChiCameraCoach cameraCoach;
+        TaiChiCameraSetup cameraSetup;
+        TaiChiQiAndWaterfallVfx sanctuaryVfx;
+        KinematicFitnessTracker fitnessTracker;
+        public TaiChiBiomechanicsEvaluator Biomechanics { get; } = new TaiChiBiomechanicsEvaluator();
+        public float EstimatedKcal => fitnessTracker != null ? fitnessTracker.TotalKcal : 0f;
+        string lastCoachNoteEn = "", lastCoachNoteZh = "";
+        public Canvas CameraSetupPanel => cameraSetup?.Canvas;
+        HeightCue heightCue;
         Vector3 currentGuideLeft, currentGuideRight;
         MaterialPropertyBlock properties;
         readonly Color leftColor = new Color(.12f, .72f, 1f, .32f), rightColor = new Color(1f, .68f, .18f, .32f);
 
         void Start()
         {
+            sessionPanel.ConfigureIntro(
+                new LocalizedText("Follow the coach through six Tai Chi drills.\nUse the mirror to check your posture and hand positions.", "跟随教练练习六段太极动作。\n借助教学镜观察自己的姿势和手位。"),
+                new LocalizedText("1. Watch the coach’s hands and feet.\n2. Follow blue with your left hand and gold with your right.\n3. Check your posture in the mirror and move comfortably.\nBefore the first drill, check your legs in the webcam preview or choose controllers only.", "1. 先看教练的手和脚。\n2. 左手跟蓝圈，右手跟金圈。\n3. 对照教学镜，保持动作舒适。\n第一式前，在摄像头预览里检查双腿，或选择仅用手柄练习。"),
+                new LocalizedText("SET UP PRACTICE", "练习准备"));
+            sessionPanel.showCompactStatus = false;
             flow.Changed += OnPhase; sessionPanel.ReviewRequested += Review; sessionPanel.SummaryProvider = Summary;
             SessionLanguage.Changed += Refresh;
             leftTarget.gameObject.AddComponent<TaiChiHandTargetVisual>().Initialize(head,positionTolerance);
             rightTarget.gameObject.AddComponent<TaiChiHandTargetVisual>().Initialize(head,positionTolerance);
-            BuildPanel(); BuildGuideArms(); ResetPractice();
+            BuildPanel();
+            if (TaiChiCameraCoach.Supported)
+            {
+                cameraSetup = new TaiChiCameraSetup(transform, head, font, cameraCoach, flow);
+                flow.PreparationReady = cameraCoach.CanEnterPlay;
+            }
+            BuildGuideArms();
+            if (teachingMirrorEnabled)
+                mirror = TaiChiTeachingMirror.Create(transform, guideRig, head.GetComponent<Camera>(), font, positionTolerance, playerAvatar);
+            sanctuaryVfx = FindObjectOfType<TaiChiQiAndWaterfallVfx>();
+            if (sanctuaryVfx && leftController && rightController)
+                sanctuaryVfx.BindPlayer(head, leftController.transform, rightController.transform);
+            ResetPractice();
             StartCoroutine(SessionRig.PrepareSimulator(playerRig, sessionPanel));
         }
         void OnDestroy()
         {
-            if (flow) flow.Changed -= OnPhase;
+            if (flow) { flow.Changed -= OnPhase; flow.PreparationReady = null; }
             if (sessionPanel) { sessionPanel.ReviewRequested -= Review; sessionPanel.SummaryProvider = null; }
             SessionLanguage.Changed -= Refresh;
+            cameraCoach?.Dispose();
+            mirror?.Dispose();
         }
         void OnPhase(SessionPhase phase)
         {
             if (phase == SessionPhase.Briefing) ResetPractice();
+            cameraCoach?.SessionPhaseChanged(phase);
+            cameraSetup?.SetVisible(phase == SessionPhase.Preparing);
             bool active = phase == SessionPhase.Playing;
             PracticePanel.gameObject.SetActive(active); leftTarget.gameObject.SetActive(active&&Stage==PracticeStage.Matching); rightTarget.gameObject.SetActive(active&&Stage==PracticeStage.Matching);
+            mirror?.SetVisible(active);
             if (active && !calibrated) Calibrate();
             Refresh();
         }
         void Update()
         {
-            if (!flow.AcceptsGameplay) return;
+            if (flow.Phase == SessionPhase.Preparing)
+            {
+                cameraCoach.Update(false, 0);
+                cameraSetup.Refresh();
+                if (sanctuaryVfx) sanctuaryVfx.TickVisuals(false, false, false, 0.2f, 0.7f);
+                return;
+            }
+            if (!flow.AcceptsGameplay)
+            {
+                if (sanctuaryVfx) sanctuaryVfx.TickVisuals(false, false, false, 0.18f, 0.7f);
+                return;
+            }
             if(Stage==PracticeStage.Positioning)
             {
                 positioningElapsed+=Time.deltaTime;
@@ -96,6 +150,7 @@ namespace FYP2.TaiChi
                 demonstrationElapsed+=Time.deltaTime;
                 if(demonstrationElapsed>=TaiChiRoutine.DemonstrationSeconds){Stage=PracticeStage.Positioning;positioningForPractice=true;positioningElapsed=0;}
             }
+            cameraCoach.Update(Stage == PracticeStage.Matching, TeacherProgress);
             PlaceTargets(); UpdateGuide();
             leftTarget.gameObject.SetActive(Stage==PracticeStage.Matching);rightTarget.gameObject.SetActive(Stage==PracticeStage.Matching);
             bool leftTracked = Tracked(leftController), rightTracked = Tracked(rightController);
@@ -103,8 +158,23 @@ namespace FYP2.TaiChi
             bool leftInside = leftTracked && Vector3.Distance(leftController.transform.position, leftTarget.position) <= positionTolerance;
             bool rightInside = rightTracked && Vector3.Distance(rightController.transform.position, rightTarget.position) <= positionTolerance;
             HandsAligned=leftInside&&rightInside;
-            Tint(leftTarget, leftInside ? new Color(.22f, 1, .5f, .48f) : leftColor);
-            Tint(rightTarget, rightInside ? new Color(.22f, 1, .5f, .48f) : rightColor);
+            if (Stage == PracticeStage.Matching)
+            {
+                Biomechanics.Sample(Time.deltaTime, leftController.transform.position, rightController.transform.position, BothTracked, HandsAligned);
+                if (fitnessTracker != null && head && BothTracked)
+                    fitnessTracker.Sample(Time.deltaTime, head.position, leftController.transform.position, rightController.transform.position, 0f, true);
+            }
+            if (sanctuaryVfx)
+                sanctuaryVfx.TickVisuals(true, Stage == PracticeStage.Matching, HandsAligned, Biomechanics.QiFlow01, Biomechanics.InstantSmoothness01);
+            var alignedColor = new Color(.22f, 1, .5f, .48f);
+            var currentLeftColor = leftInside ? alignedColor : leftColor;
+            var currentRightColor = rightInside ? alignedColor : rightColor;
+            Tint(leftTarget, currentLeftColor);
+            Tint(rightTarget, currentRightColor);
+            if (mirror != null)
+                mirror.Update(motion, head, HeadPositionTracked(), leftController.transform, leftTracked,
+                    rightController.transform, rightTracked, leftTarget, currentLeftColor, rightTarget,
+                    currentRightColor, Stage == PracticeStage.Matching, cameraCoach.Requested ? cameraCoach.Footwork : null);
             if (Stage == PracticeStage.Success)
             {
                 successRemaining -= Time.deltaTime;
@@ -126,6 +196,14 @@ namespace FYP2.TaiChi
         }
         static bool Tracked(ActionBasedController controller) => controller && controller.isActiveAndEnabled && controller.currentControllerState != null && controller.currentControllerState.isTracked &&
             (controller.currentControllerState.inputTrackingState & InputTrackingState.Position) != 0;
+        static bool HeadPositionTracked()
+        {
+            var device = InputDevices.GetDeviceAtXRNode(XRNode.Head);
+            if (!device.isValid) return Application.isEditor && !XRSettings.isDeviceActive;
+            if (device.TryGetFeatureValue(CommonUsages.isTracked, out bool tracked) && !tracked) return false;
+            return !device.TryGetFeatureValue(CommonUsages.trackingState, out InputTrackingState state) ||
+                (state & InputTrackingState.Position) != 0;
+        }
         public void BeginHold()
         {
             if (!flow.AcceptsGameplay || Stage != PracticeStage.Positioning || !positioningForPractice || PositioningRemaining>.001f) return;
@@ -134,12 +212,37 @@ namespace FYP2.TaiChi
         public void NextPose()
         {
             if (!flow.AcceptsGameplay || Stage != PracticeStage.Success) return;
-            if (PoseIndex + 1 == RoutineCount) { flow.Complete(100, 1, null, CompletedPoses, RoutineCount); return; }
-            PoseIndex++; Stage = PracticeStage.Positioning;positioningElapsed=0;positioningForPractice=false;demonstrationElapsed=0; HeldSeconds = 0; PlacePose(); Refresh();
+            if (PoseIndex + 1 == RoutineCount)
+            {
+                var extra = new JObject
+                {
+                    ["biomechanics"] = Biomechanics.ToJson(),
+                    ["fitness"] = fitnessTracker != null ? fitnessTracker.ToJson() : new JObject { ["kcal"] = 0 }
+                };
+                try
+                {
+                    LocalGameDatabase.UpsertMastery("taichi", Biomechanics.OverallBiomechanicsScore, CompletedPoses, Biomechanics.MasteryGrade);
+                    LocalGameDatabase.UnlockCodex("taichi_six_forms", "TaiChi", "Six-Form Wudang Qi Flow", "武当六式行气");
+                    var coachResp = CulturalCoachAgent.Shared.AskSync(AgentIntent.PostSessionTaiChi, null, new JObject
+                    {
+                        ["smoothness"] = Biomechanics.MeanSmoothnessScore,
+                        ["harmony"] = Biomechanics.MeanHarmonyScore,
+                        ["kcal"] = EstimatedKcal,
+                        ["completed"] = CompletedPoses
+                    }, persistMemory: true, scene: "taichi");
+                    lastCoachNoteEn = coachResp.textEn;
+                    lastCoachNoteZh = coachResp.textZh;
+                }
+                catch { }
+                flow.Complete(100, 1, null, CompletedPoses, RoutineCount, cameraCoach.Footwork.Metrics(), extra);
+                return;
+            }
+            PoseIndex++; cameraCoach.Footwork.BeginDrill(PoseIndex); Stage = PracticeStage.Positioning;positioningElapsed=0;positioningForPractice=false;demonstrationElapsed=0; HeldSeconds = 0; PlacePose(); Refresh();
         }
         public void RecenterPose()
         {
             if (!flow.AcceptsGameplay || Stage == PracticeStage.Success) return;
+            cameraCoach.Footwork.Recalibrate(); cameraCoach.Footwork.RetryDrill(PoseIndex);
             Stage = PracticeStage.Positioning;positioningElapsed=0;positioningForPractice=false;demonstrationElapsed=0; HeldSeconds = 0; Calibrate(); Refresh();
         }
         public void ChangeReach(float delta)
@@ -149,6 +252,12 @@ namespace FYP2.TaiChi
         }
         void ResetPractice()
         {
+            cameraCoach?.ResetSession();
+            Biomechanics.Reset();
+            float massKg = KinematicFitnessTracker.DefaultBodyMassKg;
+            try { massKg = (float?)LocalGameDatabase.Config("global_settings")["body_mass_kg"] ?? massKg; } catch { }
+            fitnessTracker = new KinematicFitnessTracker(FitnessActivity.TaiChi, massKg);
+            lastCoachNoteEn = lastCoachNoteZh = "";
             PoseIndex = 0; CompletedPoses = 0; HeldSeconds = 0; successRemaining = 0; demonstrationElapsed=0; HandsAligned=false;
             Stage = PracticeStage.Positioning;positioningElapsed=0;positioningForPractice=false; calibrated = false; BothTracked = false;
             SessionRig.Recenter(playerRig, head, spawnPosition);
@@ -158,12 +267,15 @@ namespace FYP2.TaiChi
         void Calibrate()
         {
             calibrated = true; anchor = head.position; anchorRotation = Quaternion.Euler(0, head.eulerAngles.y, 0);
+            mirror?.Calibrate(anchor, anchorRotation, MirrorOffset);
             PlacePose();
         }
         void PlacePose()
         {
             PlaceTargets();
-            Vector3 board = anchor + anchorRotation * new Vector3(.65f, .15f, 1.65f);
+            Vector3 board = anchor + anchorRotation * (mirror != null
+                ? new Vector3(MirrorOffset.x, .42f, MirrorOffset.z)
+                : new Vector3(.65f, .24f, 1.65f));
             Vector3 direction = board - anchor; direction.y = 0;
             PracticePanel.transform.SetPositionAndRotation(board, Quaternion.LookRotation(direction, Vector3.up));
         }
@@ -175,48 +287,81 @@ namespace FYP2.TaiChi
         }
         void BuildPanel()
         {
-            PracticePanel = GardenUI.Canvas("Tai Chi pose card", transform, new Vector2(980, 650), .00145f, head.GetComponent<Camera>(), font);
-            GardenUI.Box("Background", PracticePanel.transform, Vector2.zero, new Vector2(980, 650), GardenUI.Ink, true);
-            GardenUI.Box("Top rule", PracticePanel.transform, new Vector2(0, 323), new Vector2(980, 3), GardenUI.Gold);
-            GardenUI.Text("Eyebrow", PracticePanel.transform, "TAI CHI", new Vector2(0, 276), new Vector2(870, 40), 28, font, GardenUI.Gold);
-            poseTitle = GardenUI.Text("Pose title", PracticePanel.transform, "", new Vector2(0, 208), new Vector2(890, 85), 44, font, GardenUI.Paper);
-            instructions = GardenUI.Text("Instructions", PracticePanel.transform, "", new Vector2(0, 107), new Vector2(860, 115), 34, font, GardenUI.Paper);
-            StatusText = GardenUI.Text("Hold status", PracticePanel.transform, "", new Vector2(0, -5), new Vector2(860, 70), 34, font, GardenUI.Gold);
-            GardenUI.Box("Progress track", PracticePanel.transform, new Vector2(0, -65), new Vector2(800, 16), new Color(.2f, .26f, .32f));
-            fill = GardenUI.Box("Hold progress", PracticePanel.transform, new Vector2(-400, -65), new Vector2(0, 16), new Color(.25f, 1, .6f)).rectTransform;
-            PracticeButton = GardenUI.Button("Practice", PracticePanel.transform, "", new Vector2(0, -147), new Vector2(800, 72), font, true);
+            PracticePanel = GardenUI.Canvas("Tai Chi pose card", transform, new Vector2(820, 330), .00125f, head.GetComponent<Camera>(), font);
+            GardenUI.Box("Background", PracticePanel.transform, Vector2.zero, new Vector2(820, 330), GardenUI.Ink, true);
+            GardenUI.Box("Top rule", PracticePanel.transform, new Vector2(0, 163), new Vector2(820, 4), GardenUI.Gold);
+            poseTitle = GardenUI.Text("Pose title", PracticePanel.transform, "", new Vector2(-123, 113), new Vector2(492, 58), 36, font, GardenUI.Paper);
+            poseTitle.enableAutoSizing = true; poseTitle.fontSizeMin = 25; poseTitle.fontSizeMax = 36;
+            cameraCoach = new TaiChiCameraCoach(PracticePanel.transform,font,flow);
+            StatusText = GardenUI.Text("Current cue", PracticePanel.transform, "", new Vector2(0, 46), new Vector2(748, 66), 33, font, GardenUI.Gold);
+            StatusText.enableAutoSizing = true;
+            StatusText.fontSizeMin = 27;
+            StatusText.fontSizeMax = 33;
+            progressText = GardenUI.Text("Phase time", PracticePanel.transform, "", new Vector2(0, -13), new Vector2(730, 36), 26, font, GardenUI.Muted);
+            GardenUI.Box("Progress track", PracticePanel.transform, new Vector2(0, -46), new Vector2(720, 10), new Color(.2f, .26f, .32f));
+            fill = GardenUI.Box("Hold progress", PracticePanel.transform, new Vector2(-360, -46), new Vector2(0, 10), new Color(.25f, 1, .6f)).rectTransform;
+            PracticeButton = GardenUI.Button("Practice", PracticePanel.transform, "", new Vector2(0, -104), new Vector2(720, 65), font, true);
             PracticeButton.onClick.AddListener(NextPose);
-            footCue=GardenUI.Text("Footwork cue",PracticePanel.transform,"",new Vector2(0,-145),new Vector2(870,92),30,font,GardenUI.Gold);
-            var menu = GardenUI.Button("Menu", PracticePanel.transform, "MENU", new Vector2(-330, -237), new Vector2(180, 60), font);
+            menu = GardenUI.Button("Menu", PracticePanel.transform, "", new Vector2(-290, -105), new Vector2(145, 59), font);
             menu.onClick.AddListener(flow.Pause);
-            RecenterButton = GardenUI.Button("Recenter", PracticePanel.transform, "", new Vector2(-70, -237), new Vector2(300, 60), font);
+            RecenterButton = GardenUI.Button("Recenter", PracticePanel.transform, "", new Vector2(-95, -105), new Vector2(215, 59), font);
             RecenterButton.onClick.AddListener(RecenterPose);
-            less = GardenUI.Button("Reach minus", PracticePanel.transform, "-", new Vector2(200, -237), new Vector2(150, 60), font);
-            more = GardenUI.Button("Reach plus", PracticePanel.transform, "+", new Vector2(370, -237), new Vector2(150, 60), font);
+            less = GardenUI.Button("Reach minus", PracticePanel.transform, "−", new Vector2(57, -105), new Vector2(72, 59), font);
+            more = GardenUI.Button("Reach plus", PracticePanel.transform, "+", new Vector2(330, -105), new Vector2(72, 59), font);
             less.onClick.AddListener(() => ChangeReach(-.1f)); more.onClick.AddListener(() => ChangeReach(.1f));
-            rangeText = GardenUI.Text("Reach", PracticePanel.transform, "", new Vector2(0, -295), new Vector2(900, 42), 26, font, GardenUI.Muted);
+            rangeText = GardenUI.Text("Reach", PracticePanel.transform, "", new Vector2(194, -105), new Vector2(190, 47), 25, font, GardenUI.Muted);
         }
         void Refresh()
         {
             if (!PracticePanel) return;
-            poseTitle.text = (PoseIndex + 1) + "/" + RoutineCount + "  " + TaiChiRoutine.Title(PoseIndex);
-            instructions.text = Stage == PracticeStage.Success ? TaiChiRoutine.Fact(PoseIndex) : TaiChiRoutine.Instruction(PoseIndex);
-            StatusText.text = Stage == PracticeStage.Success ? SessionLanguage.Text("Complete! Continuing in ", "本式完成！继续倒计时 ") + Mathf.CeilToInt(NextPoseInSeconds) + SessionLanguage.Text(" sec", " 秒") :
-                Stage==PracticeStage.Positioning ? SessionLanguage.Text("RESET STANCE  ·  ","调整本段站位  ·  ")+Mathf.CeilToInt(PositioningRemaining)+SessionLanguage.Text(" sec"," 秒") :
-                Stage==PracticeStage.Demonstration ? SessionLanguage.Text("WATCH HANDS AND FEET  ·  ","先看手脚完整示范  ·  ")+Mathf.CeilToInt(DemonstrationRemaining)+SessionLanguage.Text(" sec"," 秒") :
-                !BothTracked ? SessionLanguage.Text("Bring both controllers into tracking.", "请保持左右手柄处于跟踪状态。") :
-                (!HandsAligned ? SessionLanguage.Text("Match both circles to continue  ·  ","双手进入圆圈即可继续  ·  ") : SessionLanguage.Text("Follow the flowing circles  ·  ","跟随圆圈缓慢流动  ·  ")) + HeldSeconds.ToString("0") + " / " + requiredHoldSeconds.ToString("0") + SessionLanguage.Text(" sec", " 秒");
-            PracticeButton.gameObject.SetActive(Stage == PracticeStage.Success);
-            footCue.gameObject.SetActive(Stage!=PracticeStage.Success);
-            footCue.text=Stage==PracticeStage.Positioning?SessionLanguage.Text(positioningForPractice?"Return to the drill start · then follow":"Watch the feet move into the next stance",positioningForPractice?"回到本段起点，接着跟随练习":"先看人物如何换到下一段站位"):TaiChiRoutine.Cue(PoseIndex,TeacherProgress);
+            cameraSetup?.Refresh();
+            mirror?.UpdateLabel();
+            cameraCoach?.Refresh(PoseIndex);
+            poseTitle.text = (PoseIndex + 1) + "/" + RoutineCount + "  ·  " + TaiChiRoutine.Title(PoseIndex);
+            bool complete = Stage == PracticeStage.Success;
+            StatusText.text = CurrentCue();
+            progressText.text = Stage == PracticeStage.Matching
+                ? Mathf.FloorToInt(HeldSeconds) + " / " + Mathf.CeilToInt(requiredHoldSeconds) + SessionLanguage.Text(" sec", " 秒")
+                : Mathf.CeilToInt(complete ? NextPoseInSeconds : Stage == PracticeStage.Positioning ? PositioningRemaining : DemonstrationRemaining)
+                    + SessionLanguage.Text(" sec", " 秒");
+            PracticeButton.gameObject.SetActive(complete);
+            menu.gameObject.SetActive(!complete);
+            RecenterButton.gameObject.SetActive(!complete);
+            less.gameObject.SetActive(!complete);
+            more.gameObject.SetActive(!complete);
+            rangeText.gameObject.SetActive(!complete);
             GardenUI.Label(PracticeButton,
                 PoseIndex + 1 < RoutineCount ? SessionLanguage.Text("NEXT MOVEMENT", "下一式") : SessionLanguage.Text("SEE RESULTS", "查看成绩"));
+            GardenUI.Label(menu, SessionLanguage.Text("MENU", "菜单"));
             GardenUI.Label(RecenterButton, SessionLanguage.Text("RECENTER", "重新定位"));
-            RecenterButton.interactable = less.interactable = more.interactable = Stage != PracticeStage.Success;
-            rangeText.text = SessionLanguage.Text("Reach: ", "伸手范围：") + Mathf.RoundToInt(reachScale * 100) + "%  |  " + SessionLanguage.Text("Mirrored · Feet not scored", "镜像示范 · 脚步仅模仿");
-            float progress = Mathf.Clamp01(HeldSeconds / requiredHoldSeconds);
-            fill.sizeDelta = new Vector2(800 * progress, 16); fill.anchoredPosition = new Vector2(-400 + 400 * progress, -65);
-            sessionPanel.SetProgressText("MOVEMENT " + (PoseIndex + 1) + "/" + RoutineCount, "第 " + (PoseIndex + 1) + "/" + RoutineCount + " 式");
+            rangeText.text = SessionLanguage.Text("Reach ", "幅度 ") + Mathf.RoundToInt(reachScale * 100) + "%";
+            float progress = complete ? 1 : TeacherProgress;
+            fill.sizeDelta = new Vector2(720 * progress, 10);
+            fill.anchoredPosition = new Vector2(-360 + 360 * progress, -46);
+        }
+        string CurrentCue()
+        {
+            if (Stage != PracticeStage.Matching || mirror == null || !mirror.HeadTrackingReady)
+                heightCue = HeightCue.InRange;
+            if (Stage == PracticeStage.Success) return SessionLanguage.Text("Movement complete", "本式完成");
+            if (Stage == PracticeStage.Positioning)
+                return positioningForPractice ? SessionLanguage.Text("Return to the starting stance", "回到起始站姿")
+                    : SessionLanguage.Text("Watch the coach set the stance", "观察教练换步");
+            if (Stage == PracticeStage.Demonstration) return TaiChiRoutine.Cue(PoseIndex, TeacherProgress);
+            if (!BothTracked) return SessionLanguage.Text("Keep both controllers in view", "请让头显看到两个手柄");
+            if (mirror != null && mirror.HeadTrackingReady)
+            {
+                float difference = mirror.HeadDrop - mirror.TargetHeadDrop;
+                const float enter = .048f;
+                const float exit = .027f;
+                if (difference > (heightCue == HeightCue.Raise ? exit : enter)) heightCue = HeightCue.Raise;
+                else if (difference < -(heightCue == HeightCue.Lower ? exit : enter)) heightCue = HeightCue.Lower;
+                else heightCue = HeightCue.InRange;
+                if (heightCue == HeightCue.Raise) return SessionLanguage.Text("Raise your weight slightly", "稍微抬高重心");
+                if (heightCue == HeightCue.Lower) return SessionLanguage.Text("Soften the knees and lower slightly", "微屈膝，稍微放低重心");
+            }
+            return HandsAligned ? TaiChiRoutine.Cue(PoseIndex, TeacherProgress)
+                : SessionLanguage.Text("Move your hands into both circles", "双手跟随蓝圈和金圈");
         }
         void Tint(Transform target, Color color)
         {
@@ -230,10 +375,13 @@ namespace FYP2.TaiChi
         }
         SessionSummaryView Summary() => new SessionSummaryView {
             title = SessionLanguage.Text("Practice complete", "本次练习完成"),
-            body = SessionLanguage.Text("Flowing movements completed: ", "完成连续动作：") + CompletedPoses + " / " + RoutineCount + "\n" +
-                SessionLanguage.Text("Completion: ", "完成率：") + Mathf.RoundToInt(CompletedPoses * 100f / RoutineCount) + "%\n" +
-                SessionLanguage.Text("Practice time: ", "练习用时：") + SharedSessionPanel.TimeSpanText(flow.DurationSeconds) + "\n\n" + GetComponent<SessionResultStore>().StatusText,
-            primaryLabel = SessionLanguage.Text("PRACTICE AGAIN", "再练一次"), reviewPages=2, footer = "Village head by Hipuff | CC BY 4.0 | rig adapted"
+            body = SessionLanguage.Text("Movements: ", "完成动作：") + CompletedPoses + "/" + RoutineCount +
+                "  ·  " + SessionLanguage.Text("Qi Flow ", "行气 ") + Mathf.RoundToInt(Biomechanics.OverallBiomechanicsScore) + " (" + Biomechanics.MasteryGrade + ")" +
+                "  ·  " + SharedSessionPanel.TimeSpanText(flow.DurationSeconds) + "  ·  ~" + EstimatedKcal.ToString("0.0") + " kcal\n" +
+                (string.IsNullOrEmpty(cameraCoach.Summary()) ? "" : cameraCoach.Summary() + "\n") +
+                (string.IsNullOrEmpty(lastCoachNoteEn) ? "" : SessionLanguage.Text(lastCoachNoteEn, lastCoachNoteZh) + "\n") +
+                GetComponent<SessionResultStore>().StatusText,
+            primaryLabel = SessionLanguage.Text("PRACTICE AGAIN", "再练一次"), reviewPages=2, footer = "Coach: Hipuff (CC BY 4.0) · Player rig: Kevin Iglesias"
         };
         void Review() { sessionPanel.ShowReview(string.Join("\n\n", Enumerable.Range(sessionPanel.ReviewPage*3,3).Select(i => (i+1)+". "+TaiChiRoutine.Title(i)+"\n"+TaiChiRoutine.Fact(i)))); }
 

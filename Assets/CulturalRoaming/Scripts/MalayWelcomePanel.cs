@@ -13,6 +13,7 @@ namespace CulturalRoaming
     public sealed class MalayWelcomePanel : MonoBehaviour
     {
         GameObject panel;
+        bool primaryWasDown;
         public bool IsOpen => panel && panel.activeSelf;
 
         public void Initialize(Camera view)
@@ -42,7 +43,7 @@ namespace CulturalRoaming
             var buttonRect = ImageBlock(rect, "Start Exploring", new Vector2(0, -179), new Vector2(260, 58), new Color(.12f, .57f, .6f));
             var button = buttonRect.gameObject.AddComponent<Button>();
             button.onClick.AddListener(Hide);
-            Text(buttonRect, "START EXPLORING", Vector2.zero, new Vector2(250, 50), 21, Color.white, FontStyles.Bold);
+            Text(buttonRect, "START EXPLORING (A / X)", Vector2.zero, new Vector2(250, 50), 17, Color.white, FontStyles.Bold);
 
             // The same button can be selected by an XR ray, even if the scene has no UI EventSystem.
             var collider = buttonRect.gameObject.AddComponent<BoxCollider>();
@@ -58,12 +59,25 @@ namespace CulturalRoaming
             root.SetActive(false);
         }
 
-        public void Show() { if (panel) panel.SetActive(true); }
+        public void Show() { primaryWasDown = PrimaryDown(); if (panel) panel.SetActive(true); }
+        static bool PrimaryDown()
+        {
+            return Pressed(UnityEngine.XR.XRNode.RightHand) || Pressed(UnityEngine.XR.XRNode.LeftHand);
+        }
+        static bool Pressed(UnityEngine.XR.XRNode node)
+        {
+            return UnityEngine.XR.InputDevices.GetDeviceAtXRNode(node)
+                .TryGetFeatureValue(UnityEngine.XR.CommonUsages.primaryButton, out var down) && down;
+        }
         public void Hide() { if (panel) panel.SetActive(false); }
 
         void Update()
         {
-            if (panel && panel.activeSelf && Keyboard.current != null &&
+            if (!IsOpen) return;
+            bool down = PrimaryDown();
+            if (down && !primaryWasDown) Hide();
+            primaryWasDown = down;
+            if (Keyboard.current != null &&
                 (Keyboard.current.escapeKey.wasPressedThisFrame || Keyboard.current.enterKey.wasPressedThisFrame))
                 Hide();
         }

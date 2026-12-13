@@ -35,8 +35,22 @@ namespace FYP2.Editor
         }
         public static void Shot(Vector3 position,Quaternion rotation,float fov,string path)
         {
-            var go=new GameObject("Temporary verification camera");var cam=go.AddComponent<Camera>();cam.transform.SetPositionAndRotation(position,rotation);cam.fieldOfView=fov;cam.nearClipPlane=.03f;cam.farClipPlane=250;cam.clearFlags=CameraClearFlags.Skybox;
-            var rt=new RenderTexture(1440,900,24);cam.targetTexture=rt;cam.Render();var old=RenderTexture.active;RenderTexture.active=rt;
+            var go=new GameObject("Temporary verification camera");var cam=go.AddComponent<Camera>();cam.transform.SetPositionAndRotation(position,rotation);cam.fieldOfView=fov;cam.nearClipPlane=.03f;cam.farClipPlane=1200;cam.clearFlags=CameraClearFlags.Skybox;cam.allowHDR=true;
+            var mainGrade=Object.FindObjectOfType<FYP2.TaiChi.TaiChiCinematicGrade>();
+            if(mainGrade && mainGrade.enabled)
+            {
+                var g=go.AddComponent<FYP2.TaiChi.TaiChiCinematicGrade>();
+                g.gradeShader=mainGrade.gradeShader; g.exposure=mainGrade.exposure; g.contrast=mainGrade.contrast;
+                g.saturation=mainGrade.saturation; g.shadowTint=mainGrade.shadowTint; g.highlightTint=mainGrade.highlightTint; g.vignette=mainGrade.vignette;
+                // Only composite screen-space GPU fluid ripples when capturing from the player's own eye camera!
+                if(mainGrade.fluidSim && Vector3.Distance(position, mainGrade.transform.position) < 0.25f)
+                {
+                    g.fluidSim = mainGrade.fluidSim;
+                    g.fluidRefract = mainGrade.fluidRefract;
+                    g.fluidGlint = mainGrade.fluidGlint;
+                }
+            }
+            var rt=new RenderTexture(1440,900,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);cam.targetTexture=rt;cam.Render();var old=RenderTexture.active;RenderTexture.active=rt;
             var image=new Texture2D(rt.width,rt.height,TextureFormat.RGB24,false);image.ReadPixels(new Rect(0,0,rt.width,rt.height),0,0);image.Apply();File.WriteAllBytes(path,image.EncodeToPNG());RenderTexture.active=old;cam.targetTexture=null;
             Object.DestroyImmediate(image);Object.DestroyImmediate(rt);Object.DestroyImmediate(go);
         }

@@ -19,7 +19,6 @@ namespace FYP2.Lantern
             rounded = RoundedSprite(false); stroke = RoundedSprite(true);
             foreach (var canvas in game.GetComponentsInChildren<Canvas>(true))
                 if (canvas.name == "Shared session panel" || canvas.name == "Session status") Style(canvas);
-            foreach (var station in game.stations) if (station.Panel) Style(station.Panel);
         }
         public void Style(Canvas canvas)
         {

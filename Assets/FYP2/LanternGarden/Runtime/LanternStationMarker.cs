@@ -32,7 +32,7 @@ namespace FYP2.Lantern
             wasSolved = station.Solved;
             numberText.text = station.stationNumber.ToString("00");
             if (titleText) titleText.text = SessionLanguage.Text("RIDDLE", "灯谜");
-            actionText.text = wasSolved ? SessionLanguage.Text("COMPLETED", "已完成") : SessionLanguage.Text("WALK CLOSER", "走近猜灯谜");
+            actionText.text = wasSolved ? SessionLanguage.Text("COMPLETED", "已完成") : SessionLanguage.Text("TOUCH THE WICK", "用火把碰灯芯");
             numberText.color = wasSolved ? new Color(.55f, .95f, .73f) : new Color(1, .85f, .48f);
             if (titleText) titleText.color = numberText.color;
             actionText.color = wasSolved ? new Color(.65f, .87f, .75f) : new Color(1, .95f, .82f);

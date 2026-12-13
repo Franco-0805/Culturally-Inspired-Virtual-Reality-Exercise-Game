@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 
 [DisallowMultipleComponent]
@@ -10,7 +11,7 @@ public sealed class WauOpponentFlight : MonoBehaviour
         new Color(.32f, .80f, .62f),
         new Color(.96f, .70f, .30f)
     };
-    private const int TailPoints = 9;
+    private const int LinePoints = 9;
     private const float CutSpeed = 4f;
     private const float CutRadius = .36f;
     private readonly Opponent[] opponents = new Opponent[OpponentColors.Length];
@@ -19,73 +20,77 @@ public sealed class WauOpponentFlight : MonoBehaviour
     private MarkSpawner field;
     private MeshRenderer source;
     private MeshFilter sourceMesh;
-    private Material tailMaterial;
-    private bool ownsTailMaterial;
+    private Material tetherMaterial;
+    private static readonly Color TetherColor = new Color(.36f, .27f, .17f);
     private bool roundStarted;
-    private bool spawned;
+    private GameObject[] pilotModels;
+    private Camera playerView;
+    private TMP_FontAsset speechFont;
+    private readonly WauLaunchPilot[] pilots = new WauLaunchPilot[OpponentColors.Length];
+    private readonly Vector3[] launchPositions = new Vector3[OpponentColors.Length];
+    private const float LaunchDuration = 4.5f;
     private float time;
     private Vector3 previousPlayerPosition;
 
     private sealed class Opponent
     {
         public Rigidbody Body;
-        public LineRenderer Tail;
-        public readonly Vector3[] TailPath = new Vector3[TailPoints];
+        public LineRenderer Line;
+        public readonly Vector3[] LinePath = new Vector3[LinePoints];
+        public float LaunchTime;
         public bool Cut;
         public float HitCooldown;
     }
 
-    public void Configure(WauPhysicsControl kite, WauGameStats stats, MarkSpawner skyField)
+    public void Configure(WauPhysicsControl kite, WauGameStats stats, MarkSpawner skyField,
+        GameObject[] models, Camera view, TMP_FontAsset font)
     {
         playerKite = kite;
         round = stats;
         field = skyField;
+        pilotModels = models;
+        playerView = view;
+        speechFont = font;
         source = playerKite.GetComponentInChildren<MeshRenderer>();
         if (source != null) sourceMesh = source.GetComponent<MeshFilter>();
-        tailMaterial = playerKite.GetComponent<LineRenderer>().sharedMaterial;
-        if (tailMaterial == null && Shader.Find("Sprites/Default") is Shader shader)
-        {
-            tailMaterial = new Material(shader);
-            ownsTailMaterial = true;
-        }
+        var lineShader = Shader.Find("Sprites/Default");
+        if (lineShader != null) tetherMaterial = new Material(lineShader);
     }
 
     private void FixedUpdate()
     {
         if (round == null || sourceMesh == null) return;
-        if (!round.IsGameActive())
-        {
-            if (roundStarted) Clear();
-            return;
-        }
-
+        bool playing = round.IsGameActive();
         Vector3 player = playerKite.transform.position;
-        if (!roundStarted)
-        {
-            roundStarted = true;
-            previousPlayerPosition = player;
-        }
-        if (playerKite.IsFlightPaused)
-        {
-            previousPlayerPosition = player;
-            return;
-        }
+        bool starting = playing && !roundStarted;
+        if (!playing || starting) previousPlayerPosition = player;
+        roundStarted = playing;
 
-        time += Time.fixedDeltaTime;
-        if (!spawned && time >= 3f)
-        {
-            for (int i = 0; i < opponents.Length; i++) opponents[i] = CreateOpponent(i);
-            spawned = true;
-        }
-
-        float playerSpeed = Vector3.Distance(previousPlayerPosition, player) / Time.fixedDeltaTime;
+        bool playerPaused = playerKite.IsFlightPaused;
+        float step = Time.fixedDeltaTime;
+        time += step;
+        float playerSpeed = Vector3.Distance(previousPlayerPosition, player) / step;
         for (int i = 0; i < opponents.Length; i++)
         {
             var opponent = opponents[i];
-            if (opponent == null || opponent.Cut) continue;
+            if (opponent == null)
+            {
+                if (time < .45f * i) continue;
+                CreatePilot(i);
+                opponents[i] = opponent = CreateOpponent(i);
+            }
+            else if (opponent.Cut && (starting || (!playing && opponent.Body == null)))
+            {
+                if (opponent.Body != null) Destroy(opponent.Body.gameObject);
+                opponents[i] = opponent = CreateOpponent(i);
+            }
 
-            MoveOpponent(opponent, i);
-            opponent.HitCooldown -= Time.fixedDeltaTime;
+            if (opponent.Cut) continue;
+
+            bool airborne = MoveOpponent(opponent, i);
+            opponent.HitCooldown -= step;
+            if (!playing || playerPaused || !airborne) continue;
+
             Vector3 body = opponent.Body.position;
             if (DistanceSquaredToSegment(body, previousPlayerPosition, player) < .84f * .84f)
             {
@@ -100,11 +105,13 @@ public sealed class WauOpponentFlight : MonoBehaviour
             }
 
             if (playerSpeed < CutSpeed) continue;
-            for (int j = 1; j < TailPoints; j++)
+            // Test the same hand-to-kite curve that LateUpdate draws.
+            UpdateLinePath(opponent, i, body);
+            for (int j = 1; j < LinePoints; j++)
             {
-                if (SegmentDistanceSquared(previousPlayerPosition, player, opponent.TailPath[j - 1], opponent.TailPath[j]) >
+                if (SegmentDistanceSquared(previousPlayerPosition, player, opponent.LinePath[j - 1], opponent.LinePath[j]) >
                     CutRadius * CutRadius) continue;
-                CutTail(opponent);
+                CutLine(opponent, i);
                 break;
             }
         }
@@ -114,8 +121,8 @@ public sealed class WauOpponentFlight : MonoBehaviour
     private Opponent CreateOpponent(int index)
     {
         var root = new GameObject("Opponent Wau " + (index + 1));
-        root.transform.SetParent(transform, false);
-        root.transform.position = GetPosition(index, time);
+        root.transform.SetParent(field.transform, true);
+        root.transform.position = launchPositions[index];
         var body = root.AddComponent<Rigidbody>();
         body.isKinematic = true;
         body.useGravity = false;
@@ -132,18 +139,18 @@ public sealed class WauOpponentFlight : MonoBehaviour
         color.SetColor("_Color", OpponentColors[index]);
         renderer.SetPropertyBlock(color);
 
-        var tail = root.AddComponent<LineRenderer>();
-        tail.sharedMaterial = tailMaterial;
-        tail.startColor = Color.Lerp(OpponentColors[index], Color.white, .4f);
-        tail.endColor = tail.startColor;
-        tail.startWidth = .055f;
-        tail.endWidth = .018f;
-        tail.positionCount = TailPoints;
-        tail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        var opponent = new Opponent { Body = body, Tail = tail };
-        MoveOpponent(opponent, index);
-        return opponent;
+        var line = root.AddComponent<LineRenderer>();
+        line.sharedMaterial = LineMaterial;
+        line.startColor = line.endColor = TetherColor;
+        line.startWidth = .023f;
+        line.endWidth = .011f;
+        line.positionCount = LinePoints;
+        line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        return new Opponent { Body = body, Line = line, LaunchTime = time };
     }
+
+    private Material LineMaterial => tetherMaterial != null
+        ? tetherMaterial : playerKite.GetComponent<LineRenderer>().sharedMaterial;
 
     private Vector3 GetPosition(int index, float t)
     {
@@ -158,25 +165,66 @@ public sealed class WauOpponentFlight : MonoBehaviour
             Mathf.Cos(phase) * half.z * (1.18f - radius));
     }
 
-    private void MoveOpponent(Opponent opponent, int index)
+    private void CreatePilot(int index)
     {
-        Vector3 position = GetPosition(index, time);
-        Vector3 direction = (GetPosition(index, time + .15f) - position).normalized;
-        opponent.Body.MovePosition(position);
-        for (int i = 0; i < TailPoints; i++)
-        {
-            float t = i / (float)(TailPoints - 1);
-            opponent.TailPath[i] = position - direction * (6f * t)
-                + Vector3.down * (.10f + 1.75f * t * t)
-                + Vector3.right * (Mathf.Sin(time * 3f - t * 5f) * .22f * t);
-        }
-        opponent.Tail.SetPositions(opponent.TailPath);
+        Vector3 centre = field.transform.position;
+        var position = new Vector3(centre.x + (index - 1.5f) * 3.9f, 0f, centre.z + 10.1f + (index % 2) * 1.7f);
+        var terrain = Terrain.activeTerrain;
+        if (terrain != null) position.y = terrain.SampleHeight(position) + terrain.transform.position.y;
+        launchPositions[index] = position + new Vector3(.2f, 1.75f, -1.4f);
+        if (pilotModels == null || pilotModels.Length == 0) return;
+        var model = pilotModels[index % pilotModels.Length];
+        if (model == null) return;
+
+        var host = new GameObject("NPC Wau pilot " + (index + 1));
+        host.transform.SetParent(field.transform, true);
+        pilots[index] = host.AddComponent<WauLaunchPilot>();
+        pilots[index].Configure(model, position, LineMaterial, index, playerView, speechFont);
     }
 
-    private void CutTail(Opponent opponent)
+    private bool MoveOpponent(Opponent opponent, int index)
+    {
+        float progress = GetLaunchProgress(opponent);
+        Vector3 orbit = GetPosition(index, time);
+        opponent.Body.MovePosition(Vector3.Lerp(launchPositions[index], orbit, Mathf.SmoothStep(0f, 1f, progress)));
+        return progress >= 1f;
+    }
+
+    private float GetLaunchProgress(Opponent opponent) =>
+        Mathf.Clamp01((time - opponent.LaunchTime) / LaunchDuration);
+
+    private void LateUpdate()
+    {
+        for (int i = 0; i < opponents.Length; i++)
+        {
+            var opponent = opponents[i];
+            if (opponent == null) continue;
+
+            Vector3 position = opponent.Body != null ? opponent.Body.transform.position : field.transform.position;
+            if (pilots[i] != null) pilots[i].Animate(position, GetLaunchProgress(opponent), !opponent.Cut);
+            if (opponent.Cut) continue;
+
+            UpdateLinePath(opponent, i, position);
+            opponent.Line.SetPositions(opponent.LinePath);
+        }
+    }
+
+    private void UpdateLinePath(Opponent opponent, int index, Vector3 kite)
+    {
+        var pilot = pilots[index];
+        Vector3 hand = pilot != null ? pilot.LineOrigin : launchPositions[index] - Vector3.up;
+        for (int i = 0; i < LinePoints; i++)
+        {
+            float t = i / (float)(LinePoints - 1);
+            opponent.LinePath[i] = Vector3.Lerp(kite, hand, t) - Vector3.up * (.36f * Mathf.Sin(t * Mathf.PI));
+        }
+    }
+
+    private void CutLine(Opponent opponent, int index)
     {
         opponent.Cut = true;
-        opponent.Tail.enabled = false;
+        opponent.Line.enabled = false;
+        if (pilots[index] != null) pilots[index].ReactToCut();
         opponent.Body.isKinematic = false;
         opponent.Body.useGravity = true;
         opponent.Body.AddTorque(new Vector3(1f, .4f, 1.2f), ForceMode.VelocityChange);
@@ -190,14 +238,15 @@ public sealed class WauOpponentFlight : MonoBehaviour
             if (opponent != null && opponent.Body != null) Destroy(opponent.Body.gameObject);
         System.Array.Clear(opponents, 0, opponents.Length);
         roundStarted = false;
-        spawned = false;
         time = 0f;
     }
 
     private void OnDestroy()
     {
         Clear();
-        if (ownsTailMaterial && tailMaterial != null) Destroy(tailMaterial);
+        foreach (var pilot in pilots)
+            if (pilot != null) Destroy(pilot.gameObject);
+        if (tetherMaterial != null) Destroy(tetherMaterial);
     }
 
     private static float DistanceSquaredToSegment(Vector3 point, Vector3 start, Vector3 end)

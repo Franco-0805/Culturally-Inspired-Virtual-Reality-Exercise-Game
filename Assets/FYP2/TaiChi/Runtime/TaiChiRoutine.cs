@@ -26,40 +26,50 @@ namespace FYP2.TaiChi
             switch(index)
             {
                 case 0:
-                    MoveFoot(ref f,true,new Vector3(-.11f,0,0),new Vector3(-.29f,0,0),new Vector3(-.20f,0,.015f),t,.10f,.40f,false);
-                    f.pelvis.x=Mathf.Lerp(.075f,-.09f,S(t,.42f,.58f));
-                    float rise=S(t,.43f,.68f),settle=S(t,.72f,1);
-                    f.left=Vector3.Lerp(Vector3.Lerp(new Vector3(-.18f,-.62f,.22f),new Vector3(-.19f,-.20f,.44f),rise),new Vector3(-.19f,-.49f,.34f),settle);
-                    f.right=new Vector3(-f.left.x,f.left.y,f.left.z);f.drop=Mathf.Lerp(.015f,.06f,settle);break;
+                    // Opening: Grand Cloud Embrace (wide sweeping arc lifting & settling arms with grounded step-out)
+                    MoveFoot(ref f,true,new Vector3(-.11f,0,0),new Vector3(-.30f,0,0),new Vector3(-.21f,0,.018f),t,.10f,.40f,false);
+                    f.pelvis.x=Mathf.Lerp(.078f,-.10f,S(t,.42f,.60f));
+                    float rise=S(t,.38f,.68f),settle=S(t,.70f,1);
+                    Vector3 openArc=Q(new Vector3(-.18f,-.62f,.22f),new Vector3(-.40f,-.34f,.38f),new Vector3(-.34f,-.12f,.44f),rise);
+                    f.left=Vector3.Lerp(openArc,new Vector3(-.28f,-.46f,.36f),settle);
+                    f.right=new Vector3(-f.left.x,f.left.y,f.left.z);
+                    f.drop=Mathf.Lerp(.020f,.085f,S(t,.18f,.94f));break;
                 case 1:
                 case 2:
-                    f.leftFoot=new Vector3(-.27f,0,0);f.rightFoot=new Vector3(.13f,0,0);
-                    f.rightFootYaw=-18;f.drop=.065f;
-                    MoveFoot(ref f,true,f.leftFoot,new Vector3(-.24f,0,.25f),new Vector3(-.045f,0,.025f),t,.13f,.59f,true);
+                    // Expansive Bow-Stance Brush Knee & Wide Driving Palm Push (大开弓步搂膝拗步)
+                    f.leftFoot=new Vector3(-.27f,0,0);f.rightFoot=new Vector3(.14f,0,0);
+                    f.rightFootYaw=-22;f.drop=Mathf.Lerp(.075f,.120f,S(t,.56f,.94f));
+                    MoveFoot(ref f,true,f.leftFoot,new Vector3(-.26f,0,.30f),new Vector3(-.07f,0,.035f),t,.13f,.59f,true);
                     f.leftFootYaw=12*S(t,.20f,.52f);
-                    f.pelvis=V(new Vector3(.085f,0,0),new Vector3(-.095f,0,.105f),t,.64f,.96f);
-                    f.torsoYaw=Mathf.Lerp(-12,12,S(t,.55f,.93f));
-                    f.left=Q(new Vector3(-.12f,-.37f,.36f),new Vector3(-.13f,-.61f,.38f),new Vector3(-.28f,-.59f,.30f),S(t,.58f,.94f));
-                    f.right=V(new Vector3(.20f,-.17f,.22f),new Vector3(.15f,-.23f,.51f),t,.58f,.94f);
+                    f.pelvis=V(new Vector3(.085f,0,0),new Vector3(-.11f,0,.13f),t,.62f,.96f);
+                    f.torsoYaw=Mathf.Lerp(-24,26,S(t,.52f,.94f));
+                    f.left=Q(new Vector3(-.08f,-.24f,.38f),new Vector3(-.34f,-.58f,.38f),new Vector3(-.44f,-.52f,.26f),S(t,.54f,.95f));
+                    f.right=Q(new Vector3(.40f,-.08f,.20f),new Vector3(.30f,-.14f,.44f),new Vector3(.18f,-.16f,.56f),S(t,.54f,.95f));
                     if(index==2)f=Mirror(f);break;
                 case 3:
-                    f.leftFoot=new Vector3(-.12f,0,0);f.rightFoot=new Vector3(.12f,0,0);f.drop=.065f;
-                    MoveFoot(ref f,true,f.leftFoot,new Vector3(-.36f,0,0),new Vector3(-.23f,0,.02f),t,.16f,.54f,false);
-                    f.pelvis.x=Mathf.Lerp(.085f,-.205f,S(t,.62f,.96f));f.torsoYaw=Mathf.Lerp(-18,18,S(t,.52f,.96f));
-                    f.left=Q(new Vector3(.04f,-.43f,.38f),new Vector3(.015f,-.15f,.42f),new Vector3(-.27f,-.22f,.38f),S(t,.42f,.96f));
-                    f.right=Q(new Vector3(.24f,-.22f,.38f),new Vector3(.15f,-.50f,.40f),new Vector3(-.06f,-.43f,.39f),S(t,.42f,.96f));break;
+                    // Single Whip & Grand Cloud Sweep Side-Step (单鞭舒展·大云手侧开步 — wide heroic martial-arts wingspan!)
+                    f.leftFoot=new Vector3(-.13f,0,0);f.rightFoot=new Vector3(.14f,0,0);
+                    f.rightFootYaw=-24;f.leftFootYaw=18*S(t,.20f,.54f);
+                    f.drop=Mathf.Lerp(.080f,.125f,S(t,.54f,.96f));
+                    MoveFoot(ref f,true,f.leftFoot,new Vector3(-.39f,0,.02f),new Vector3(-.25f,0,.03f),t,.16f,.54f,false);
+                    f.pelvis.x=Mathf.Lerp(.085f,-.21f,S(t,.60f,.96f));f.torsoYaw=Mathf.Lerp(-26,28,S(t,.46f,.96f));
+                    f.left=Q(new Vector3(.06f,-.38f,.38f),new Vector3(-.14f,-.06f,.46f),new Vector3(-.48f,-.09f,.36f),S(t,.38f,.96f));
+                    f.right=Q(new Vector3(.18f,-.24f,.42f),new Vector3(.38f,-.18f,.34f),new Vector3(.44f,-.10f,.22f),S(t,.38f,.96f));break;
                 case 4:
-                    f.leftFoot=new Vector3(-.36f,0,0);f.rightFoot=new Vector3(.12f,0,0);f.drop=.065f;
-                    MoveFoot(ref f,false,f.rightFoot,new Vector3(-.17f,0,0),new Vector3(-.03f,0,.025f),t,.16f,.58f,false);
-                    f.pelvis.x=Mathf.Lerp(-.205f,-.26f,S(t,.65f,1));f.torsoYaw=Mathf.Lerp(18,-15,S(t,.44f,.96f));
-                    f.left=Q(new Vector3(-.27f,-.22f,.38f),new Vector3(-.32f,-.49f,.40f),new Vector3(-.15f,-.43f,.38f),S(t,.38f,.96f));
-                    f.right=Q(new Vector3(-.06f,-.43f,.39f),new Vector3(.17f,-.15f,.42f),new Vector3(.12f,-.22f,.38f),S(t,.38f,.96f));break;
+                    // Grand Reverse Cloud Sweep & Closing Step (返身大云手跟进并步 — sweeping interlocking Yin-Yang arcs!)
+                    f.leftFoot=new Vector3(-.39f,0,.02f);f.rightFoot=new Vector3(.14f,0,0);
+                    f.drop=Mathf.Lerp(.125f,.075f,S(t,.55f,1));
+                    MoveFoot(ref f,false,f.rightFoot,new Vector3(-.15f,0,0),new Vector3(-.02f,0,.025f),t,.16f,.58f,false);
+                    f.pelvis.x=Mathf.Lerp(-.21f,-.26f,S(t,.65f,1));f.torsoYaw=Mathf.Lerp(28,-24,S(t,.40f,.96f));
+                    f.left=Q(new Vector3(-.48f,-.09f,.36f),new Vector3(-.40f,-.54f,.42f),new Vector3(-.17f,-.46f,.38f),S(t,.36f,.96f));
+                    f.right=Q(new Vector3(.44f,-.10f,.22f),new Vector3(.18f,-.05f,.48f),new Vector3(.38f,-.14f,.40f),S(t,.36f,.96f));break;
                 default:
-                    f.leftFoot=new Vector3(-.27f,0,0);f.rightFoot=new Vector3(.13f,0,0);
-                    f.left=V(new Vector3(-.18f,-.26f,.40f),new Vector3(-.17f,-.62f,.20f),t,.05f,.60f);
+                    // Grand Embrace & Closing Gather (抱元归气收势并步)
+                    f.leftFoot=new Vector3(-.28f,0,0);f.rightFoot=new Vector3(.13f,0,0);
+                    f.left=Q(new Vector3(-.38f,-.20f,.38f),new Vector3(-.44f,-.44f,.36f),new Vector3(-.18f,-.62f,.22f),S(t,.05f,.62f));
                     f.right=new Vector3(-f.left.x,f.left.y,f.left.z);
-                    f.drop=Mathf.Lerp(.06f,.015f,S(t,.08f,.63f));f.pelvis.x=Mathf.Lerp(-.07f,.095f,S(t,.50f,.68f));
-                    MoveFoot(ref f,true,f.leftFoot,new Vector3(-.07f,0,0),new Vector3(-.17f,0,.015f),t,.68f,.96f,false);
+                    f.drop=Mathf.Lerp(.075f,.015f,S(t,.08f,.64f));f.pelvis.x=Mathf.Lerp(-.07f,.095f,S(t,.50f,.68f));
+                    MoveFoot(ref f,true,f.leftFoot,new Vector3(-.08f,0,0),new Vector3(-.18f,0,.015f),t,.68f,.96f,false);
                     f.pelvis.x=Mathf.Lerp(f.pelvis.x,.03f,S(t,.96f,1));break;
             }
             f.weightShift=Mathf.Clamp(f.pelvis.x/.23f,-1,1);return f;
@@ -78,8 +88,8 @@ namespace FYP2.TaiChi
             Vector3 X(Vector3 p)=>new Vector3(-p.x,p.y,p.z);
             return new Frame{left=X(a.right),right=X(a.left),leftFoot=X(a.rightFoot),rightFoot=X(a.leftFoot),pelvis=X(a.pelvis),drop=a.drop,torsoYaw=-a.torsoYaw,leftFootPitch=a.rightFootPitch,rightFootPitch=a.leftFootPitch,leftFootYaw=-a.rightFootYaw,rightFootYaw=-a.leftFootYaw,leftPlanted=a.rightPlanted,rightPlanted=a.leftPlanted,weightShift=-a.weightShift};
         }
-        static readonly string[] TitlesEn={"Opening: step out","Brush knee: left step","Brush knee: right step","Cloud hands: side step","Cloud hands: closing step","Closing: feet together"};
-        static readonly string[] TitlesZh={"起势：左脚开步","左搂膝拗步","右搂膝拗步","云手：侧开步","云手：跟进并步","收势：落手并步"};
+        static readonly string[] TitlesEn={"Opening: cloud embrace","Brush knee: left bow","Brush knee: right bow","Single whip: wide sweep","Cloud hands: closing step","Closing: gather & settle"};
+        static readonly string[] TitlesZh={"起势：开怀展臂","左弓步搂膝推掌","右弓步搂膝推掌","单鞭云手：大开步","大云手：跟进并步","收势：抱元并步"};
         public static string Title(int i)=>SessionLanguage.IsChinese?TitlesZh[i]:TitlesEn[i];
         static readonly string[] InstructionsEn={"Shift onto your right leg before lifting the left foot. Step sideways, then raise and settle both hands.","Empty the left leg, collect the foot and step forward. Set the heel down before transferring weight and brushing/pushing.","Repeat on the right: transfer, lift, step and set the heel down. Then brush with the right hand and push with the left.","Turn from the waist. Empty the left foot and step sideways. Transfer weight only after the foot has landed.","Keep weight on the left while the right foot follows. Leave a small gap; keep the feet parallel and turn the hands with the waist.","Let the hands settle and straighten gently. Shift onto the right, lift the left foot and bring it in without dragging."};
         static readonly string[] InstructionsZh={"先将重心移到右腿，再提左脚侧开。脚落稳后双手缓缓抬起、下落。","左腿放虚，收脚、向前出步。脚跟先落，再移重心，配合左手搂膝、右掌前推。","换右侧练习：移重心、提脚、出步，脚跟先落。右手搂膝，左掌前推。","以腰带手转动。左脚放虚后侧开，脚落稳后再移重心，保持身体高度平稳。","重心留在左腿，右脚提起跟进。两脚保留小间距、平行向前，双手随腰转动。","双手缓缓下落、轻轻伸膝。重心移到右腿，提左脚收回，不拖着脚滑动。"};

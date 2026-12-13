@@ -35,6 +35,9 @@ public static class LanternDevelopmentBridge
             switch (command.operation)
             {
                 case "verify_editor_xr_mode": Invoke("FYP2.Editor.EditorXRInputMode", "VerifyIsolationConfiguration"); break;
+                case "bald_dragon_crew": Invoke("FYP2.Editor.DragonBaldCrewSetup", "Apply"); break;
+                case "fix_dragon_footing": Invoke("FYP2.Editor.DragonCrewFootingSetup", "Apply"); break;
+                case "inspect_dragon_footing": Invoke("FYP2.Editor.DragonCrewFootingSetup", "Inspect"); break;
                 case "verify_dragon_crew": Invoke("FYP2.Editor.DragonCrewVerification", "Run"); break;
                 case "verify_dragon_hud": Invoke("FYP2.Editor.DragonHudVerification", "Run"); break;
                 case "open_cultural_hub":
@@ -45,17 +48,25 @@ public static class LanternDevelopmentBridge
                 case "dragon_festival_setup": Invoke("FYP2.Editor.DragonBoatFestivalSetup", "Apply"); break;
                 case "verify_dragon_storage_failure": Invoke("FYP2.Editor.DragonStorageFailureVerification", "Run"); break;
                 case "verify_dragon_festival": Invoke("FYP2.Editor.DragonBoatFestivalVerification", "Run"); break;
+                case "verify_dragon_championship": Invoke("FYP2.Editor.DragonBoatFestivalVerification", "RunChampionship"); break;
                 case "dragon_capture": Invoke("FYP2.Editor.DragonBoatFestivalSetup", "Capture"); break;
                 case "dragon_audit": Invoke("FYP2.Editor.DragonBoatFestivalSetup", "Audit"); break;
                 case "lantern_guide_setup": Invoke("FYP2.Editor.LanternGuideSetup", "Apply"); break;
                 case "forest_capture": Invoke("FYP2.Editor.ForestParkVerification", "Run"); break;
+                case "refine_hub_after_headset": Invoke("FYP2.Editor.CulturalHubBuilder", "ApplyHeadsetRefinements"); break;
+                case "verify_headset_park": Invoke("FYP2.Editor.ForestParkVerification", "VerifyHeadsetRefinements"); break;
+                case "verify_roaming_model_imports": Invoke("FYP2.Editor.CulturalHubBuilder", "ValidateRoamingModelImports"); break;
                 case "build_cultural_hub": Invoke("FYP2.Editor.CulturalHubBuilder", "Build"); break;
                 case "verify_local_data": Invoke("FYP2.Editor.LocalDataVerification", "Run"); break;
+                case "verify_final_demo": Invoke("FYP2.Editor.FinalDemoVerification", "Run"); break;
                 case "verify_cultural_hub": Invoke("FYP2.Editor.CulturalHubVerification", "Run"); break;
                 case "configure_pcvr": Invoke("FYP2.Editor.PCVRSetup", "Apply"); break;
                 case "cleanup_wau_cameras": Invoke("FYP2.Editor.CulturalSceneCleanup", "Apply"); break;
                 case "audit_hub_art": Invoke("FYP2.Editor.CulturalHubBuilder", "AuditArt"); break;
                 case "build_windows_pcvr": Invoke("FYP2.Editor.CulturalParkBuild", "BuildWindows"); break;
+                case "build_windows_quest_link": Invoke("FYP2.Editor.CulturalParkBuild", "BuildQuestLink"); break;
+                case "build_windows_quest_playtest": Invoke("FYP2.Editor.CulturalParkBuild", "BuildQuestPlaytest"); break;
+                case "build_windows_quest_polish": Invoke("FYP2.Editor.CulturalParkBuild", "BuildQuestPolish"); break;
                 case "verify_tai_chi_help_hidden": Invoke("FYP2.Editor.TaiChiHelpVisibilityVerification", "Run"); break;
                 case "audit_main_scene": Invoke("FYP2.Editor.MainSceneReadOnlyAudit", "Run"); break;
                 case "build": Invoke("FYP2.Editor.LanternSceneBuilder", "Build"); break;
@@ -64,6 +75,14 @@ public static class LanternDevelopmentBridge
                 case "lantern_sky_setup": Invoke("FYP2.Editor.LanternSkySetup", "Apply"); break;
                 case "tai_chi_boundary_setup": Invoke("FYP2.Editor.TaiChiBoundarySetup", "Apply"); break;
                 case "tai_chi_routine_setup": Invoke("FYP2.Editor.TaiChiRoutineSetup", "Apply"); break;
+                case "assign_tai_chi_player_avatar": Invoke("FYP2.Editor.TaiChiSceneBuilder", "AssignPlayerAvatar"); break;
+                case "verify_tai_chi_webcam": Invoke("FYP2.Editor.TaiChiWebcamVerification", "Run"); break;
+                case "verify_tai_chi_without_webcam": Invoke("FYP2.Editor.TaiChiRoutineVerification", "RunControllerRegression"); break;
+                case "verify_tai_chi_webcam_replay": Invoke("FYP2.Editor.TaiChiCameraDeviceCheck", "RunReplay"); break;
+                case "test_tai_chi_webcam_device": Invoke("FYP2.Editor.TaiChiCameraDeviceCheck", "Run"); break;
+                case "build_windows_quest_wrist_menu": Invoke("FYP2.Editor.CulturalParkBuild", "BuildQuestWristMenu"); break;
+                case "verify_hub_wrist_menu": Invoke("FYP2.Editor.HubWristMenuVerification", "Run"); break;
+                case "build_windows_quest_webcam": Invoke("FYP2.Editor.CulturalParkBuild", "BuildQuestWebcam"); break;
                 case "verify_tai_chi_routine": EditorApplication.isPaused = false; Invoke("FYP2.Editor.TaiChiRoutineVerification", "Run"); break;
                 case "capture_expansion": Invoke("FYP2.Editor.FYP2ExpansionCapture", "Capture"); break;
                 case "open_lantern":
@@ -75,6 +94,12 @@ public static class LanternDevelopmentBridge
                 case "tai_chi_art_setup": Invoke("FYP2.Editor.TaiChiArtSetup", "Apply"); break;
                 case "tai_chi_teacher_setup": Invoke("FYP2.Editor.TaiChiTeacherSetup", "Apply"); break;
                 case "tai_chi_master_setup": Invoke("FYP2.Editor.TaiChiMasterSetup", "Apply"); break;
+                case "tai_chi_sanctuary_setup": Invoke("FYP2.Editor.TaiChiSanctuarySetup", "Apply"); break;
+                case "setup_vr_hands_controllers": Invoke("FYP2.Editor.VrHandAndControllerSetup", "Apply"); break;
+                case "record_clean_demo_video": Invoke("FYP2.Editor.CleanGameplayVideoCapture", "Run"); break;
+                case "record_clean_demo_tail": Invoke("FYP2.Editor.CleanGameplayVideoCapture", "RunTail"); break;
+                case "record_clean_demo_taichi": Invoke("FYP2.Editor.CleanGameplayVideoCapture", "RunTaiChiOnly"); break;
+                case "record_clean_demo_234": Invoke("FYP2.Editor.CleanGameplayVideoCapture", "RunFixed234"); break;
                 case "open_tai_chi":
                     if (EditorApplication.isPlaying) throw new InvalidOperationException("Stop Play before opening Tai Chi.");
                     var active = EditorSceneManager.GetActiveScene();
@@ -87,7 +112,11 @@ public static class LanternDevelopmentBridge
                 case "capture": Invoke("FYP2.Editor.LanternVerification", "Capture"); break;
                 case "play": EditorApplication.isPlaying = true; break;
                 case "stop": EditorApplication.isPlaying = false; break;
+                case "unpause": EditorApplication.isPaused = false; break;
                 case "refresh": AssetDatabase.Refresh(); break;
+                case "uvcs_status": Invoke("FYP2.Editor.UnityVcsBridge", "RunStatus"); break;
+                case "uvcs_checkin": Invoke("FYP2.Editor.UnityVcsBridge", "RunCheckin"); break;
+                case "verify_milestone1": Invoke("FYP2.Editor.Milestone1Verification", "Run"); break;
                 default: throw new InvalidOperationException("Unknown FYP2 development command.");
             }
             File.WriteAllText("Library/FYP2/last-command.txt", command.id + " " + command.operation + " accepted");

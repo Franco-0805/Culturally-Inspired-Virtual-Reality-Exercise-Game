@@ -50,6 +50,6 @@ namespace FYP2.Shared
             Text("Label", image.transform, value, Vector2.zero, size - new Vector2(22, 8), 32, font, Paper);
             return button;
         }
-        public static void Label(Button button, string value) { button.GetComponentInChildren<TMP_Text>().text = value; }
+        public static void Label(Button button, string value) { button.GetComponentInChildren<TMP_Text>(true).text = value; }
     }
 }

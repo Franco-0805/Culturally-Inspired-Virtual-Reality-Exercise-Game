@@ -11,6 +11,8 @@ namespace CulturalRoaming
     public class CulturalRoamingModule : MonoBehaviour
     {
         public XROrigin origin;
+        [SerializeField, Min(125f)] float questViewDistance = 135f;
+        [SerializeField] AudioClip[] footstepSounds;
         public GameObject hubArea, malayArea, malayGate;
         public Transform hubSpawn, malaySpawn, gateThreshold;
         public Transform chineseSpawn;
@@ -52,10 +54,48 @@ namespace CulturalRoaming
         bool simulatorInstalled;
 
 #endif
+        void Awake()
+        {
+            if (!origin) return;
+            DisableImportedCameras();
+#if UNITY_ANDROID && !UNITY_EDITOR
+            // Floor tracking supplies physical eye height for the camera and both hands.
+            origin.RequestedTrackingOriginMode = XROrigin.TrackingOriginMode.Floor;
+            if (origin.Camera)
+            {
+                var view = origin.Camera.transform;
+                // Both tracks share a scene. The moon is 120 m from the camera.
+                origin.Camera.farClipPlane = Mathf.Min(origin.Camera.farClipPlane, questViewDistance);
+                if (malayArea)
+                {
+                    malayArea.AddComponent<MalayMosqueDetails>().Initialize(view);
+                    malayArea.AddComponent<QuestTrackVisibility>().Initialize(view);
+                    var wildlife = malayArea.transform.Find("Coastal Wildlife");
+                    if (wildlife)
+                        foreach (var light in wildlife.GetComponentsInChildren<Light>(true))
+                            light.enabled = false;
+                }
+                if (chineseArea)
+                {
+                    var root = chineseArea.transform.root.gameObject;
+                    if (!root.TryGetComponent<QuestTrackVisibility>(out var visibility))
+                        visibility = root.AddComponent<QuestTrackVisibility>();
+                    visibility.Initialize(view, this);
+                }
+            }
+            foreach (var vignette in origin.GetComponentsInChildren<UnityEngine.XR.Interaction.Toolkit.TunnelingVignetteController>(true))
+                vignette.gameObject.SetActive(false);
+#endif
+        }
+
         void Start()
         {
             hud = gameObject.AddComponent<CulturalRoamingHud>();
             hud.Initialize(this);
+            foreach (var mover in origin.GetComponentsInChildren<UnityEngine.XR.Interaction.Toolkit.Samples.StarterAssets.DynamicMoveProvider>(true))
+                mover.UseWalkingResponse = true;
+            if (footstepSounds != null && footstepSounds.Length != 0)
+                origin.Camera.gameObject.AddComponent<RoamingFootsteps>().Initialize(this, footstepSounds);
             ChineseScore=gameObject.AddComponent<ChineseScoreManager>();
             chineseResults=gameObject.AddComponent<ChineseResultsPanel>();chineseResults.Initialize(this);
             welcome = gameObject.AddComponent<MalayWelcomePanel>();
@@ -106,8 +146,7 @@ namespace CulturalRoaming
             simulatorInstalled = GameObject.Find("XR Device Simulator (Editor Only)") != null;
             if (!simulatorInstalled) return;
 
-            // The sample's close-to-camera tunnel mesh obscures the desktop simulator view.
-            // It is a headset comfort effect, so leave it intact in device builds.
+            // Keep the simulator view unobstructed too.
             foreach (var child in origin.GetComponentsInChildren<Transform>(true))
                 if (child.name == "TunnelingVignette") child.gameObject.SetActive(false);
 #endif
@@ -160,7 +199,7 @@ namespace CulturalRoaming
         {
             if (!origin || busy || IsResting) return;
             if(InChinese&&!busy){if(!(ChineseGuide&&ChineseGuide.IntroOpen))ChineseScore.Advance(Time.deltaTime);if(ChineseScore.Elapsed>=ChineseTrackSchedule.RoundSeconds&&ChineseScore.Running){ExpireChineseRound();}}
-            if (InMalay)
+            if (InMalay && (!welcome || !welcome.IsOpen))
             {
                 RoundElapsedSeconds += Time.deltaTime;
                 if (RoundElapsedSeconds >= MalayRoundSeconds)

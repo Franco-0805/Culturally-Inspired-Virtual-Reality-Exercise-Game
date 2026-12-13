@@ -6,6 +6,7 @@ using FYP2.Hub;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using Object=UnityEngine.Object;
 
 namespace FYP2.Editor
@@ -19,12 +20,12 @@ namespace FYP2.Editor
             if(EditorSceneManager.GetActiveScene().path!=CulturalHubBuilder.ScenePath)throw new InvalidOperationException("Open the reference forest hub first.");
             var hub=Object.FindObjectOfType<CulturalHubController>();
             var trees=Object.FindObjectsOfType<Transform>().Where(t=>t.name.StartsWith("Forest conifer ")).ToArray();
-            if(!hub||hub.portals.Length!=5||trees.Length<40||trees.Length>230||Object.FindObjectOfType<Terrain>())throw new InvalidOperationException("Five-entry forest hub structure is invalid.");
+            if(!hub||hub.portals.Length!=6||trees.Length<40||trees.Length>230||Object.FindObjectOfType<Terrain>())throw new InvalidOperationException("Six-entry forest hub structure is invalid.");
             var missing=Object.FindObjectsOfType<MeshRenderer>().Where(r=>r.sharedMaterials.Any(m=>!m||!m.shader||!m.shader.isSupported)).Select(r=>r.name).ToArray();
             if(missing.Length>0)throw new InvalidOperationException("Unsupported or missing material: "+string.Join(", ",missing));
             Physics.SyncTransforms();
             foreach(var portal in hub.portals)if(!Physics.Raycast(portal.returnSpawn.position+Vector3.up,Vector3.down,2))throw new InvalidOperationException("No return landing: "+portal.gameId);
-            var plan=JsonUtility.FromJson<CulturalHubBuilder.WalkingPlan>(File.ReadAllText(Output+"/walking-plan.json"));
+            var plan=ReadWalkingPlan();
             var ground=GameObject.Find("Sculpted continuous woodland ground").GetComponent<MeshCollider>();int samples=0;
             foreach(var route in plan.routes)for(int i=0;i<route.points.Length;i++)
             {
@@ -58,7 +59,60 @@ namespace FYP2.Editor
             FYP2ExpansionCapture.Shot(eye,Quaternion.LookRotation(sign.position-eye),75,Output+"/forest-04-welcome-left.png");
             FYP2ExpansionCapture.Shot(new Vector3(-3.3f,2.9f,-5.7f),Quaternion.LookRotation(new Vector3(-8,3.4f,0)-new Vector3(-3.3f,2.9f,-5.7f)),65,Output+"/forest-05-wau-joinery.png");
             FYP2ExpansionCapture.Shot(new Vector3(-2.7f,2.5f,8.3f),Quaternion.LookRotation(new Vector3(-7.4f,3.8f,12.6f)-new Vector3(-2.7f,2.5f,8.3f)),65,Output+"/forest-06-silat-joinery.png");
-            File.WriteAllText(Output+"/forest-verification.txt","PASS\n"+DateTime.Now.ToString("s")+"\nConifers: "+trees.Length+"\nFive entries including the requested Silat prototype; Cultural Free Roaming preview remains unconnected.\nWalking support/terrain/clearance/grade samples: "+samples+"\nActual CharacterController movement steps: "+moves+"\nSideways railing collision checks: "+fences+"\nJoinery: "+joints+"\nWelcome is lengthwise left of spawn and faces the player; all return landings supported; supported materials.\nPICO frame time, tracking and physical headset comfort still need hardware acceptance.\n");
+            File.WriteAllText(Output+"/forest-verification.txt","PASS\n"+DateTime.Now.ToString("s")+"\nConifers: "+trees.Length+"\nSix entries, including Silat and Cultural Free Roaming.\nWalking support/terrain/clearance/grade samples: "+samples+"\nActual CharacterController movement steps: "+moves+"\nSideways railing collision checks: "+fences+"\nJoinery: "+joints+"\nWelcome is lengthwise left of spawn and faces the player; all return landings supported; supported materials.\nHeadset frame time, tracking and comfort require hardware acceptance.\n");
+        }
+        static CulturalHubBuilder.WalkingPlan ReadWalkingPlan() =>
+            JsonUtility.FromJson<CulturalHubBuilder.WalkingPlan>(File.ReadAllText(Output+"/walking-plan.json"));
+
+        public static void VerifyHeadsetRefinements()
+        {
+            if(EditorApplication.isPlayingOrWillChangePlaymode)throw new InvalidOperationException("Stop Play before auditing the park.");
+            for(int i=0;i<SceneManager.sceneCount;i++)
+                if(SceneManager.GetSceneAt(i).isDirty)throw new InvalidOperationException("Save open scenes before auditing the park.");
+            var setup=EditorSceneManager.GetSceneManagerSetup();
+            const string resultPath="Library/FYP2/headset-park-verification.txt";
+            try
+            {
+                if(SceneManager.GetActiveScene().path!=CulturalHubBuilder.ScenePath||SceneManager.sceneCount>1)
+                    EditorSceneManager.OpenScene(CulturalHubBuilder.ScenePath,OpenSceneMode.Single);
+                var hub=Object.FindObjectOfType<CulturalHubController>();
+                var enabledScenes=EditorBuildSettings.scenes.Where(s=>s.enabled).Select(s=>Path.GetFileNameWithoutExtension(s.path)).ToArray();
+                if(hub.portals.Length!=6||!hub.portals.All(p=>enabledScenes.Contains(p.sceneName))||
+                   hub.portals.Single(p=>p.gameId==SceneTravel.CulturalRoamingPortalId).sceneName!=SceneTravel.CulturalRoamingScene)
+                    throw new InvalidOperationException("Park portals and enabled build scenes do not match: "+
+                        string.Join(", ",hub.portals.Select(p=>p.sceneName))+" vs "+string.Join(", ",enabledScenes));
+                var floor=Object.FindObjectsOfType<Collider>().Where(CulturalHubBuilder.IsWalkingSurface).ToArray();
+                Physics.SyncTransforms();
+                var landingCount=0;
+                foreach(var spawn in hub.portals.Select(p=>p.returnSpawn).Prepend(hub.entranceSpawn))
+                {
+                    if(!CulturalHubBuilder.TryFindWalkableFloor(floor,spawn.position,out float height)||
+                       Mathf.Abs(spawn.position.y-height-.035f)>.006f)
+                        throw new InvalidOperationException("Incorrect spawn support: "+spawn.parent.name+" at "+spawn.position);
+                    landingCount++;
+                }
+                var plan=ReadWalkingPlan();
+                var patches=floor.OfType<BoxCollider>().Where(c=>c.name.EndsWith(" join",StringComparison.Ordinal)).ToArray();
+                if(patches.Length!=2*(plan.routes.Length-1))
+                    throw new InvalidOperationException("Some branch joins have no continuous support.");
+                var forwardMoves=WalkWithRealController(plan,hub.rig.GetComponent<CharacterController>());
+                foreach(var route in plan.routes)Array.Reverse(route.points);
+                var reverseMoves=WalkWithRealController(plan,hub.rig.GetComponent<CharacterController>());
+                var railChecks=CheckFenceVolumes();
+                File.WriteAllText(resultPath,"PASS\n"+DateTime.Now.ToString("s")+
+                    $"\nEnabled portals: 6\nSupported landings: {landingCount}\nSolid branch joins: {patches.Length}"+
+                    $"\nCharacterController movement steps: {forwardMoves} forwards, {reverseMoves} backwards"+
+                    $"\nRail collisions: {railChecks}\n{CheckJoinery()}\n");
+            }
+            catch(Exception error)
+            {
+                File.WriteAllText(resultPath,"FAIL\n"+error);
+                throw;
+            }
+            finally
+            {
+                EditorSceneManager.RestoreSceneManagerSetup(setup);
+            }
         }
         static string CheckJoinery()
         {
@@ -84,14 +138,18 @@ namespace FYP2.Editor
             }
             return columns.Length+" roof-to-column contacts (max air gap "+maxGap.ToString("F4")+"m); "+ends+" railing ends seated in "+posts.Length+" bearing posts.";
         }
-        static CharacterController Probe()
+        static CharacterController Probe(CharacterController template=null)
         {
-            var go=new GameObject("Temporary navigation collision probe");var controller=go.AddComponent<CharacterController>();controller.height=1.65f;controller.radius=.2f;controller.center=Vector3.up*.825f;controller.skinWidth=.015f;controller.stepOffset=.18f;controller.slopeLimit=35;
+            var go=new GameObject("Temporary navigation collision probe");var controller=go.AddComponent<CharacterController>();controller.height=1.65f;
+            controller.radius=template?template.radius:.2f;
+            controller.skinWidth=template?template.skinWidth:.015f;controller.stepOffset=template?template.stepOffset:.18f;controller.slopeLimit=template?template.slopeLimit:35;
+            controller.center=Vector3.up*(.825f+(template?template.skinWidth:0));
+            controller.minMoveDistance=template?template.minMoveDistance:0;
             foreach(var native in Object.FindObjectsOfType<CharacterController>())if(native!=controller)Physics.IgnoreCollision(controller,native,true);return controller;
         }
-        static int WalkWithRealController(CulturalHubBuilder.WalkingPlan plan)
+        static int WalkWithRealController(CulturalHubBuilder.WalkingPlan plan,CharacterController template=null)
         {
-            var probe=Probe();int count=0;
+            var probe=Probe(template);int count=0;
             try
             {
                 foreach(var route in plan.routes)

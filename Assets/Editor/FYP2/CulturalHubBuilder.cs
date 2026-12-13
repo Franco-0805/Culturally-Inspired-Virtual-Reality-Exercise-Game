@@ -62,19 +62,20 @@ namespace FYP2.Editor
             keyboard.SetActive(false);
             hub.portals=new[]{
                 Portal(hub,environment,"lantern_riddle","LanternRiddles",new Vector3(7.6f,.42f,-7.8f),"Lantern Riddles","灯谜庭院","Explore a lantern courtyard and solve three rounds of riddles.","漫步灯会庭院，完成三轮灯谜。","3–5 min"),
-                Portal(hub,environment,"tai_chi","TaiChiPractice",new Vector3(6.8f,.92f,5.7f),"Tai Chi Practice","太极庭院","Watch the teacher, then follow six hand-and-foot demonstrations. Only the hands are assessed.","观察师傅，跟随六段手脚示范。仅判定双手位置。","3 min"),
+                Portal(hub,environment,"tai_chi","TaiChiPractice",new Vector3(6.8f,.92f,5.7f),"Tai Chi Practice","太极庭院","Follow six Tai Chi drills. Enable the PC webcam to measure your footwork.","跟随六段太极动作，可开启电脑摄像头测量步法。","3 min"),
                 Portal(hub,environment,"dragonboat","DragonBoat",deckCenters[3]+new Vector3(.3f,0,0),"Dragon Boat","龙舟竞渡","Choose rowing or drumming. Race six boats and unlock five rivers.","选择划桨或击鼓，与六艘龙舟竞渡，逐站解锁五条河流。","1–3 min / race"),
                 Portal(hub,environment,"wau_flying","Wau Flying Scence",new Vector3(-7f,.6f,-3.2f),"Wau Flying","马来风筝","Meet the Wau guide and fly through targets in a timed round.","认识马来风筝，在限时挑战中飞过目标。","1–2 min"),
                 Portal(hub,environment,"silat","Silat scene",new Vector3(-7.4f,1.04f,12),"Silat Training","马来武术","Meet the coach and practise the existing Silat prototype. This entrance does not add new Silat gameplay.","进入现有 Silat 原型，观察教练并模仿动作。本轮仅接入入口。","Prototype")};
-            BuildReferenceLandmarks(environment,hub);origin.transform.SetPositionAndRotation(hub.entranceSpawn.position,hub.entranceSpawn.rotation);
+            BuildReferenceLandmarks(environment,hub);UpgradeHeadsetPark(environment,hub);origin.transform.SetPositionAndRotation(hub.entranceSpawn.position,hub.entranceSpawn.rotation);
             foreach(var renderer in environment.GetComponentsInChildren<Renderer>(true))renderer.gameObject.isStatic=true;
             foreach(var sceneRoot in scene.GetRootGameObjects())foreach(var component in sceneRoot.GetComponentsInChildren<Component>(true))if(component&&PrefabUtility.IsPartOfPrefabInstance(component))PrefabUtility.RecordPrefabInstancePropertyModifications(component);
             EditorSceneManager.SaveScene(scene,ScenePath);AssetDatabase.SaveAssets();
             const string silatScene="Assets/Scenes_dst/Silat scene.unity";var buildScenes=EditorBuildSettings.scenes.ToList();
             if(!buildScenes.Any(item=>item.path==silatScene))buildScenes.Add(new EditorBuildSettingsScene(silatScene,true));else buildScenes.Single(item=>item.path==silatScene).enabled=true;
             EditorBuildSettings.scenes=buildScenes.ToArray();
+            RegisterRoamingScene();
             var deps=AssetDatabase.GetDependencies(ScenePath,true).Where(File.Exists).ToArray();double bytes=deps.Sum(p=>(double)new FileInfo(p).Length);
-            File.WriteAllText("Documentation/FYP2/CulturalHub/setup.txt","Approved compact Cultural Park created "+DateTime.Now.ToString("s")+"\n32 x 57 m bounded forest park; no Terrain. Reference-image positions, forward-facing Welcome, open Wau pavilion, long shadows, clipped continuous boardwalks and solid rails.\nOriginal XR controllers and virtual keyboard preserved.\nFour existing experiences plus the explicitly requested Silat prototype entrance; Cultural Free Roaming is an unconnected preview exhibit.\nLocal SQLite profiles and results; no Firebase calls required.\nReferenced source files: "+deps.Length+"; total source MiB: "+(bytes/1048576).ToString("0.0")+" (not runtime memory).\nOld scene and scripts retained outside Assets in Documentation/FYP2/BeforeCulturalHub-20261019.\n");
+            File.WriteAllText("Documentation/FYP2/CulturalHub/setup.txt","Approved compact Cultural Park created "+DateTime.Now.ToString("s")+"\n32 x 57 m bounded forest park with a reference layout, forward-facing Welcome sign, Wau pavilion, clipped boardwalks and solid rails.\nThe XR rig and virtual keyboard support six entrances, including Silat and the Malay Cultural Free Roaming experience.\nLocal player profiles and results use SQLite.\nReferenced source files: "+deps.Length+"; total source MiB: "+(bytes/1048576).ToString("0.0")+".\nOriginal scene and scripts: Documentation/FYP2/BeforeCulturalHub-20261019.\n");
         }
         static void ForestEnvironment(Transform parent,Material lamp){BuildConceptForest(parent,lamp);}
         static void GroundPlant(Transform parent,Vector3 at,string variant,float height,float yaw)
@@ -122,18 +123,22 @@ namespace FYP2.Editor
         }
         static void DirectionSign(Transform parent,Vector3 at,string first,string second,string third)
         {
-            Primitive("Wayfinding timber post",PrimitiveType.Cube,parent,at+Vector3.up*.85f,new Vector3(.13f,1.7f,.13f),timber);
-            var labels=new[]{first,second,third};for(int i=0;i<3;i++){var sign=Board("Forest direction "+i,at+new Vector3(0,1.7f-i*.29f,-.08f),Quaternion.identity,new Vector2(610,160),.0013f);GardenUI.Text("Destination",sign.transform,labels[i],Vector2.zero,new Vector2(570,145),32,font,GardenUI.Paper);}
+            var root=new GameObject("Park direction signpost").transform;root.SetParent(parent,false);root.position=at;
+            Primitive("Wayfinding timber post",PrimitiveType.Cube,root,at+Vector3.up*.85f,new Vector3(.13f,1.7f,.13f),timber);
+            var labels=new[]{first,second,third};for(int i=0;i<3;i++){var sign=Board("Forest direction "+i,at+new Vector3(0,1.7f-i*.29f,-.08f),Quaternion.identity,new Vector2(610,160),.0013f);sign.transform.SetParent(root,true);GardenUI.Text("Destination",sign.transform,labels[i],Vector2.zero,new Vector2(570,145),32,font,GardenUI.Paper);}
         }
-        static CulturalPortal Portal(CulturalHubController hub,Transform parent,string id,string scene,Vector3 center,string en,string zh,string descriptionEn,string descriptionZh,string duration)
+        static CulturalPortal Portal(CulturalHubController hub,Transform parent,string id,string scene,Vector3 center,string en,string zh,string descriptionEn,string descriptionZh,string duration,bool createSign=true)
         {
             var root=new GameObject(en+" entry").transform;root.SetParent(parent,false);root.position=center;
             var portal=root.gameObject.AddComponent<CulturalPortal>();portal.gameId=id;portal.sceneName=scene;portal.titleEn=en;portal.titleZh=zh;portal.descriptionEn=descriptionEn;portal.descriptionZh=descriptionZh;portal.durationEn=duration;portal.hub=hub;
             var approach=new GameObject("Approach point").transform;approach.SetParent(root,false);approach.localPosition=new Vector3(id=="wau_flying"?1.7f:-1.7f,0,-.1f);portal.approach=approach;
             var spawn=new GameObject("Return landing").transform;spawn.SetParent(root,false);spawn.localPosition=new Vector3(id=="wau_flying"?2.2f:-2.2f,.12f,id=="dragonboat"?-.5f:-1.3f);spawn.rotation=Quaternion.Euler(0,id=="wau_flying"?-35:35,0);portal.returnSpawn=spawn;
-            var sign=Board("Theme sign",center+new Vector3(0,1.3f,-.85f),Quaternion.Euler(0,id=="wau_flying"?-60:60,0),new Vector2(780,250),.00165f);
-            GardenUI.Text("Station name",sign.transform,en+"\n"+zh,Vector2.zero,new Vector2(710,210),38,font,GardenUI.Paper);
-            Primitive("Sign support",PrimitiveType.Cube,parent,center+new Vector3(0,.55f,-.7f),new Vector3(.12f,1.1f,.14f),timber);
+            if(createSign)
+            {
+                var sign=Board("Theme sign",center+new Vector3(0,1.3f,-.85f),Quaternion.Euler(0,id=="wau_flying"?-60:60,0),new Vector2(780,250),.00165f);
+                GardenUI.Text("Station name",sign.transform,en+"\n"+zh,Vector2.zero,new Vector2(710,210),38,font,GardenUI.Paper);
+                Primitive("Sign support",PrimitiveType.Cube,parent,center+new Vector3(0,.55f,-.7f),new Vector3(.12f,1.1f,.14f),timber);
+            }
             var view=Board("Confirm entry",center+new Vector3(id=="wau_flying"?1:-1,1.75f,-1.1f),Quaternion.Euler(0,id=="wau_flying"?25:-25,0),new Vector2(900,640),.0018f);portal.confirmation=view;
             portal.title=GardenUI.Text("Title",view.transform,en,new Vector2(0,242),new Vector2(820,85),40,font,GardenUI.Paper);
             portal.description=GardenUI.Text("Description",view.transform,"",new Vector2(0,75),new Vector2(810,235),29,font,GardenUI.Paper);

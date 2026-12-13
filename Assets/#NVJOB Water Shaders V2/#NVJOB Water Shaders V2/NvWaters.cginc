@@ -9,7 +9,8 @@
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-sampler2D_float _CameraDepthTexture;
+// Unity declares an eye-indexed depth array for single-pass instanced OpenXR.
+UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
 float4 _CameraDepthTexture_TexelSize;
 
 //----------------------------------------------

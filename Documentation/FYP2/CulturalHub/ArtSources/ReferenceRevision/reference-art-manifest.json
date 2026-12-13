@@ -1,0 +1,104 @@
+[
+  {
+    "slug": "flower_empodium",
+    "name": "flower_empodium_a_LOD0",
+    "fbx": "Assets/FYP2/Hub/Art/ReferenceDetails/flower_empodium/flower_empodium_a_LOD0.fbx",
+    "materials": [
+      {
+        "name": "flower_empodium",
+        "albedo": "Assets/FYP2/Hub/Art/ReferenceDetails/flower_empodium/flower_empodium_diff_1k_rgba.png",
+        "arm": "flower_empodium_arm_1k.jpg",
+        "normal": "Assets/FYP2/Hub/Art/ReferenceDetails/flower_empodium/flower_empodium_nor_gl_1k.jpg",
+        "cutout": true,
+        "metalSmooth": "Assets/FYP2/Hub/Art/ReferenceDetails/flower_empodium/flower_empodium_arm_1k_metal_smooth.png"
+      }
+    ],
+    "triangles": 758
+  },
+  {
+    "slug": "flower_empodium",
+    "name": "flower_empodium_b_LOD0",
+    "fbx": "Assets/FYP2/Hub/Art/ReferenceDetails/flower_empodium/flower_empodium_b_LOD0.fbx",
+    "materials": [
+      {
+        "name": "flower_empodium",
+        "albedo": "Assets/FYP2/Hub/Art/ReferenceDetails/flower_empodium/flower_empodium_diff_1k_rgba.png",
+        "arm": "flower_empodium_arm_1k.jpg",
+        "normal": "Assets/FYP2/Hub/Art/ReferenceDetails/flower_empodium/flower_empodium_nor_gl_1k.jpg",
+        "cutout": true,
+        "metalSmooth": "Assets/FYP2/Hub/Art/ReferenceDetails/flower_empodium/flower_empodium_arm_1k_metal_smooth.png"
+      }
+    ],
+    "triangles": 758
+  },
+  {
+    "slug": "flower_empodium",
+    "name": "flower_empodium_c_LOD0",
+    "fbx": "Assets/FYP2/Hub/Art/ReferenceDetails/flower_empodium/flower_empodium_c_LOD0.fbx",
+    "materials": [
+      {
+        "name": "flower_empodium",
+        "albedo": "Assets/FYP2/Hub/Art/ReferenceDetails/flower_empodium/flower_empodium_diff_1k_rgba.png",
+        "arm": "flower_empodium_arm_1k.jpg",
+        "normal": "Assets/FYP2/Hub/Art/ReferenceDetails/flower_empodium/flower_empodium_nor_gl_1k.jpg",
+        "cutout": true,
+        "metalSmooth": "Assets/FYP2/Hub/Art/ReferenceDetails/flower_empodium/flower_empodium_arm_1k_metal_smooth.png"
+      }
+    ],
+    "triangles": 933
+  },
+  {
+    "slug": "flower_empodium",
+    "name": "flower_empodium_d_LOD0",
+    "fbx": "Assets/FYP2/Hub/Art/ReferenceDetails/flower_empodium/flower_empodium_d_LOD0.fbx",
+    "materials": [
+      {
+        "name": "flower_empodium",
+        "albedo": "Assets/FYP2/Hub/Art/ReferenceDetails/flower_empodium/flower_empodium_diff_1k_rgba.png",
+        "arm": "flower_empodium_arm_1k.jpg",
+        "normal": "Assets/FYP2/Hub/Art/ReferenceDetails/flower_empodium/flower_empodium_nor_gl_1k.jpg",
+        "cutout": true,
+        "metalSmooth": "Assets/FYP2/Hub/Art/ReferenceDetails/flower_empodium/flower_empodium_arm_1k_metal_smooth.png"
+      }
+    ],
+    "triangles": 360
+  },
+  {
+    "slug": "flower_empodium",
+    "name": "flower_empodium_e_LOD0",
+    "fbx": "Assets/FYP2/Hub/Art/ReferenceDetails/flower_empodium/flower_empodium_e_LOD0.fbx",
+    "materials": [
+      {
+        "name": "flower_empodium",
+        "albedo": "Assets/FYP2/Hub/Art/ReferenceDetails/flower_empodium/flower_empodium_diff_1k_rgba.png",
+        "arm": "flower_empodium_arm_1k.jpg",
+        "normal": "Assets/FYP2/Hub/Art/ReferenceDetails/flower_empodium/flower_empodium_nor_gl_1k.jpg",
+        "cutout": true,
+        "metalSmooth": "Assets/FYP2/Hub/Art/ReferenceDetails/flower_empodium/flower_empodium_arm_1k_metal_smooth.png"
+      }
+    ],
+    "triangles": 244
+  },
+  {
+    "slug": "planter_box_02",
+    "name": "planter_box_02",
+    "fbx": "Assets/FYP2/Hub/Art/ReferenceDetails/planter_box_02/planter_box_02.fbx",
+    "materials": [
+      {
+        "name": "planter_box_02",
+        "albedo": "Assets/FYP2/Hub/Art/ReferenceDetails/planter_box_02/planter_box_02_diff_1k.jpg",
+        "arm": "planter_box_02_arm_1k.jpg",
+        "normal": "Assets/FYP2/Hub/Art/ReferenceDetails/planter_box_02/planter_box_02_nor_gl_1k.jpg",
+        "metalSmooth": "Assets/FYP2/Hub/Art/ReferenceDetails/planter_box_02/planter_box_02_arm_1k_metal_smooth.png"
+      }
+    ],
+    "triangles": 5000
+  },
+  {
+    "slug": "MalayCarvedRoof",
+    "name": "MalayCarvedRoof",
+    "fbx": "Assets/FYP2/Hub/Art/ReferenceDetails/MalayCarvedRoof/MalayCarvedRoof.fbx",
+    "triangles": 5084,
+    "materials": []
+  }
+]

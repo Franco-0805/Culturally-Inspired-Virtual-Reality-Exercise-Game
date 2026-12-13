@@ -34,13 +34,12 @@ public static class SilatScoringVerification
     [InitializeOnLoadMethod]static void Init(){EditorApplication.playModeStateChanged+=Changed;EditorApplication.delayCall+=()=>{if(!File.Exists(Dir+"/verify.request"))return;File.Delete(Dir+"/verify.request");try{checks.Clear();MathChecks();SessionState.SetBool("Silat.Scoring.Verify",true);EditorApplication.EnterPlaymode();}catch(Exception e){File.WriteAllText(Dir+"/status.txt","FAIL "+e);Debug.LogException(e);}};}
     static void Check(bool c,string text){if(!c)throw new Exception(text);checks.Add(text);}
     static void MathChecks(){
-        foreach(var offset in new[]{new Vector3(-3,-2,-2),new Vector3(3,2,2),new Vector3(0,0,0)})
-        foreach(var rotation in new[]{Quaternion.identity,Quaternion.Euler(0,180,0),Quaternion.Euler(65,90,20)})
-        {
-            var reach=SilatPerformanceMath.FrontReach(offset);var origin=new Vector3(4,1.5f,-3);var world=origin+rotation*reach;
-            Check(Vector3.Dot(world-origin,rotation*Vector3.forward)>=.399f,"Guide remains ahead for view "+rotation.eulerAngles+" and offset "+offset);
-            Check(reach.z<=.711f&&Mathf.Abs(reach.x)<=reach.z*.551f,"Guide remains inside forward reach cone.");
-        }
+        var side = SilatPerformanceMath.MirrorHandOffset(new Vector3(.6f, 1.1f, -.2f), .9f, 1.05f);
+        Check(Vector3.Distance(side, new Vector3(-.54f, 1.155f, -.18f)) < .001f,
+            "A rearward side pose preserves mirrored width, calibrated height and signed depth.");
+        var opposite = SilatPerformanceMath.MirrorHandOffset(new Vector3(-.6f, 1.1f, .2f), .9f, 1.05f);
+        Check(Vector3.Distance(opposite, new Vector3(.54f, 1.155f, .18f)) < .001f,
+            "The opposite side stays distinct and a forward reach keeps its depth.");
         Check(SilatPerformanceMath.PositionScore(.05f)==1,"Position within 6 cm receives full credit.");
         Check(SilatPerformanceMath.PositionScore(.30f)==0,"30 cm error receives zero credit.");
         Check(Mathf.Abs(SilatPerformanceMath.PositionScore(.18f)-.5f)<.001f,"18 cm error receives 50 percent.");

@@ -25,6 +25,15 @@ public sealed class WauHandFlight : MonoBehaviour
     [SerializeField] private CulturalRoaming.ControllerHandVisuals simulationHands;
     [SerializeField] private GameObject trackedHandMeshes;
     [SerializeField] private GameObject lineReel;
+    [SerializeField] private Transform assemblyBench;
+    [SerializeField] private Transform outdoorLaunchStand;
+    [SerializeField] private Material assemblyWood;
+    [SerializeField] private Material assemblySail;
+    [SerializeField] private Material assemblyCord;
+    [SerializeField] private GameObject[] opponentPilotModels;
+    [SerializeField] private GameObject guideRobotModel;
+    [SerializeField] private AnimationClip guideRobotIdle;
+    [SerializeField] private AnimationClip guideRobotWalk;
 
     private const float PinchDistance = 0.026f;
     private const float ReleaseDistance = 0.043f;
@@ -33,6 +42,7 @@ public sealed class WauHandFlight : MonoBehaviour
     private readonly Grip right = new Grip();
     private XRHandSubsystem hands;
     private Grip activeGrip;
+    private Grip assemblyGrip;
     private Transform lineAnchor;
     private Material pointerMaterial;
     private LineRenderer leftPointer;
@@ -46,6 +56,10 @@ public sealed class WauHandFlight : MonoBehaviour
     private Vector3 fieldRight;
     private bool awaitingKite;
     private bool hasPlayed;
+    private WauGuideCompanion guideRobot;
+    private WauGroundPreparation preparation;
+    private WauGuidanceAgent.Stage? answeredStage;
+    private bool controllerMode;
 
     private sealed class Grip
     {
@@ -54,6 +68,7 @@ public sealed class WauHandFlight : MonoBehaviour
         public bool JustPinched;
         public Vector3 LocalPosition;
         public Vector3 PointDirection;
+        public Quaternion Rotation = Quaternion.identity;
 
         public void Read(XRHand hand)
         {
@@ -74,6 +89,7 @@ public sealed class WauHandFlight : MonoBehaviour
             if (hand.GetJoint(XRHandJointID.Wrist).TryGetPose(out Pose wrist))
             {
                 PointDirection = (index.position - wrist.position).normalized;
+                Rotation = wrist.rotation;
             }
             bool wasPinched = Pinched;
             Pinched = Vector3.Distance(index.position, thumb.position)
@@ -85,24 +101,23 @@ public sealed class WauHandFlight : MonoBehaviour
     private void Awake()
     {
         if (grandmother != null) grandmother.EnableRoundGuidance();
-#if UNITY_EDITOR
         if (simulationHands == null || simulationLeft == null || simulationRight == null) return;
+#if UNITY_EDITOR
         if (trackedHandMeshes != null) trackedHandMeshes.SetActive(false);
+#endif
         foreach (var controller in new[] { simulationLeft, simulationRight })
         {
             foreach (var interactor in controller.GetComponentsInChildren<XRBaseInteractor>(true))
                 interactor.enabled = false;
             foreach (var line in controller.GetComponentsInChildren<LineRenderer>(true))
                 line.enabled = false;
+#if UNITY_EDITOR
             controller.gameObject.SetActive(true);
-        }
-#else
-        if (simulationHands != null) simulationHands.enabled = false;
 #endif
+        }
     }
 
-#if UNITY_EDITOR
-    private void ReadSimulatedGrip(Grip grip, XRBaseController controller)
+    private void ReadControllerGrip(Grip grip, XRBaseController controller)
     {
         bool wasPinched = grip.Pinched;
         grip.Tracked = controller.currentControllerState.isTracked;
@@ -111,9 +126,16 @@ public sealed class WauHandFlight : MonoBehaviour
         Transform pose = controller.transform;
         grip.LocalPosition = trackingSpace.InverseTransformPoint(pose.position + pose.forward * .065f);
         grip.PointDirection = trackingSpace.InverseTransformDirection(pose.forward);
+        grip.Rotation = Quaternion.Inverse(trackingSpace.rotation) * pose.rotation;
         simulationHands.SetHoldingObject(pose, grip.Pinched || (round.IsGameActive() && activeGrip == grip));
     }
-#endif
+
+    static bool ControllerAvailable(UnityEngine.XR.XRNode node)
+    {
+        var device = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(node);
+        return device.isValid && (device.characteristics & UnityEngine.XR.InputDeviceCharacteristics.Controller) != 0 &&
+            device.TryGetFeatureValue(UnityEngine.XR.CommonUsages.isTracked, out var tracked) && tracked;
+    }
 
     private void Start()
     {
@@ -129,7 +151,21 @@ public sealed class WauHandFlight : MonoBehaviour
         }
         fieldForward = Vector3.ProjectOnPlane(targets.transform.position - kite.transform.position, Vector3.up).normalized;
         fieldRight = Vector3.Cross(Vector3.up, fieldForward);
-        gameObject.AddComponent<WauOpponentFlight>().Configure(kite, round, targets);
+        var font = instructions ? instructions.font : TMP_Settings.defaultFontAsset;
+        gameObject.AddComponent<WauOpponentFlight>().Configure(kite, round, targets, opponentPilotModels,
+            head.GetComponent<Camera>(), font);
+        if (guideRobotModel != null)
+        {
+            guideRobot = new GameObject("Kyle Wau Guide").AddComponent<WauGuideCompanion>();
+            guideRobot.Initialize(head, guideRobotModel, guideRobotIdle, guideRobotWalk, font);
+        }
+
+        if (assemblyBench != null && outdoorLaunchStand != null)
+        {
+            preparation = gameObject.AddComponent<WauGroundPreparation>();
+            preparation.Configure(assemblyBench, outdoorLaunchStand, kite, round.floatingStartObject,
+                font, assemblyWood, assemblySail, assemblyCord, guideRobot);
+        }
     }
 
     private LineRenderer CreatePointer(string objectName)
@@ -151,24 +187,37 @@ public sealed class WauHandFlight : MonoBehaviour
     {
         if (leftPointer != null) leftPointer.enabled = false;
         if (rightPointer != null) rightPointer.enabled = false;
+        if (guideRobot != null) guideRobot.gameObject.SetActive(false);
     }
 
     private void OnDestroy()
     {
         if (lineAnchor != null) Destroy(lineAnchor.gameObject);
         if (pointerMaterial != null) Destroy(pointerMaterial);
+        if (guideRobot != null) Destroy(guideRobot.gameObject);
     }
 
     private void Update()
     {
 #if UNITY_EDITOR
-        if (simulationHands != null && simulationLeft != null && simulationRight != null)
+        controllerMode = simulationHands != null && simulationLeft != null && simulationRight != null;
+#else
+        bool useControllers = simulationHands && simulationLeft && simulationRight &&
+            (ControllerAvailable(UnityEngine.XR.XRNode.LeftHand) || ControllerAvailable(UnityEngine.XR.XRNode.RightHand));
+        if (useControllers != controllerMode)
         {
-            ReadSimulatedGrip(left, simulationLeft);
-            ReadSimulatedGrip(right, simulationRight);
+            controllerMode = useControllers;
+            if (trackedHandMeshes) trackedHandMeshes.SetActive(!controllerMode);
+            simulationLeft.gameObject.SetActive(controllerMode);
+            simulationRight.gameObject.SetActive(controllerMode);
+        }
+#endif
+        if (controllerMode)
+        {
+            ReadControllerGrip(left, simulationLeft);
+            ReadControllerGrip(right, simulationRight);
         }
         else
-#endif
         {
             if (hands == null || !hands.running)
             {
@@ -208,11 +257,32 @@ public sealed class WauHandFlight : MonoBehaviour
     {
         bool entered = head.position.z > 157.3f;
         bool roundComplete = hasPlayed && !inFlight && !awaitingKite;
+        bool assembled = preparation == null || preparation.IsAssembled;
+        bool delivering = preparation != null && preparation.IsBeingDelivered;
+        bool leadOutside = assembled && !hasPlayed && !inFlight && !AtLaunchStand && outdoorLaunchStand != null;
         if (grandmother != null)
         {
-            if (entered && !hasPlayed && !inFlight)
+            if (entered && assembled && !delivering && !hasPlayed && !inFlight)
                 grandmother.OfferHistory(head, instructions ? instructions.font : TMP_Settings.defaultFontAsset);
-            grandmother.GuidePlayer(head, entered, inFlight, roundComplete);
+            grandmother.GuidePlayer(head, entered || roundComplete, inFlight || leadOutside || delivering, roundComplete);
+        }
+
+        if (guideRobot != null && !delivering)
+        {
+            bool historyOpen = grandmother != null && grandmother.HistoryOpen;
+            Vector3? waypoint = null;
+            if (leadOutside)
+                waypoint = new Vector3(287.1f, head.position.y, head.position.z > 159f ? 158.25f : 153.45f);
+            else if (!assembled && head.position.z < 160.2f)
+                waypoint = new Vector3(287.1f, head.position.y, entered ? 160.7f : 158.5f);
+            guideRobot.Follow(!historyOpen, !inFlight, waypoint);
+            if (answeredStage.HasValue && (historyOpen || inFlight || answeredStage.Value != CurrentGuideStage()))
+            {
+                answeredStage = null;
+                guideRobot.ClearAnswer();
+            }
+            else if (answeredStage == WauGuidanceAgent.Stage.Assembly)
+                guideRobot.ShowAnswer(preparation.Instruction);
         }
 
         string message;
@@ -222,11 +292,15 @@ public sealed class WauHandFlight : MonoBehaviour
             message = kite.IsFlightPaused ? "Wau paused. Release G to continue." :
                 "Steer with your hand. Cross opponent lines quickly for +30. Hold G to pause.";
 #else
-            message = "Pinch the line and move your hand to hit the sky markers.";
+            message = controllerMode ? "Hold the trigger and move your controller to hit the sky markers." :
+                "Pinch the line and move your hand to hit the sky markers.";
 #endif
         }
-        else if (grandmother != null && grandmother.HistoryOpen) message = "Read about Wau Bulan, or select Skip to go straight to play.";
-        else if (awaitingKite) message = "Select the Wau on its stand to launch.";
+        else if (grandmother != null && grandmother.HistoryOpen) message = "Read about Wau Bulan, or select Skip to continue.";
+        else if (!assembled) message = entered ? preparation.Instruction : "Follow the stone path into the courtyard to build your Wau.";
+        else if (delivering) message = preparation.Instruction;
+        else if (awaitingKite) message = AtLaunchStand ? "Select the assembled Wau on the outdoor stand to launch." : "Return to the launch stand outside the wall.";
+        else if (leadOutside) message = "Wau assembled. Follow Kyle through the gate to the outdoor stand.";
         else if (roundComplete) message = "Well done! Follow me to the woman by the pavilion for your score history.";
         else message = "Welcome! Aim at the floating Play button and select it.";
 
@@ -241,7 +315,7 @@ public sealed class WauHandFlight : MonoBehaviour
         }
         if (guideHud != null)
         {
-            guideHud.transform.parent.gameObject.SetActive((entered || hasPlayed) && (grandmother == null || !grandmother.HistoryOpen));
+            guideHud.transform.parent.gameObject.SetActive((entered || hasPlayed || preparation != null) && (grandmother == null || !grandmother.HistoryOpen));
             if (guideHud.text != message) guideHud.text = message;
         }
         if (flightHud != null)
@@ -256,6 +330,28 @@ public sealed class WauHandFlight : MonoBehaviour
                 if (flightHud.text != status) flightHud.text = status;
             }
         }
+    }
+
+    private bool AtLaunchStand => outdoorLaunchStand == null ||
+        (head.position.z < 157f && Vector3.ProjectOnPlane(head.position - outdoorLaunchStand.position,
+            Vector3.up).sqrMagnitude <= 3.2f * 3.2f);
+
+    private WauGuidanceAgent.Stage CurrentGuideStage()
+    {
+        if (preparation != null && !preparation.IsAssembled)
+            return head.position.z > 157.3f ? WauGuidanceAgent.Stage.Assembly : WauGuidanceAgent.Stage.Arrival;
+        if (!hasPlayed && (!AtLaunchStand || (preparation != null && !preparation.IsAtLaunchStand)))
+            return WauGuidanceAgent.Stage.Outside;
+        if (awaitingKite) return WauGuidanceAgent.Stage.Launch;
+        if (!hasPlayed) return WauGuidanceAgent.Stage.Ready;
+        return kite.IsReadyToLaunch ? WauGuidanceAgent.Stage.RoundFinished : WauGuidanceAgent.Stage.Landing;
+    }
+
+    private void AskGuide()
+    {
+        var stage = CurrentGuideStage();
+        answeredStage = stage;
+        guideRobot.ShowAnswer(stage == WauGuidanceAgent.Stage.Assembly ? preparation.Instruction : WauGuidanceAgent.NextStep(stage));
     }
 
     private void CaptureGripReference(Grip grip)
@@ -299,20 +395,39 @@ public sealed class WauHandFlight : MonoBehaviour
     {
         bool aiming = grip.Tracked && grip.PointDirection.sqrMagnitude > 0.001f;
         if (pointer != null) pointer.enabled = aiming;
-        if (!aiming) return false;
+        Vector3 pinch = trackingSpace.TransformPoint(grip.LocalPosition);
+        Quaternion handRotation = trackingSpace.rotation * grip.Rotation;
+        if (assemblyGrip == grip && preparation != null)
+        {
+            if (grip.Tracked && grip.Pinched)
+            {
+                preparation.MoveHeld(new Ray(pinch, trackingSpace.TransformDirection(grip.PointDirection)), handRotation);
+                if (pointer != null) pointer.enabled = false;
+            }
+            else
+            {
+                preparation.Release(grip.Tracked);
+                assemblyGrip = null;
+            }
+            return false;
+        }
+        if (!aiming && (!grip.Tracked || !grip.JustPinched)) return false;
 
         const float maxDistance = 6f;
         var ray = new Ray(trackingSpace.TransformPoint(grip.LocalPosition),
             trackingSpace.TransformDirection(grip.PointDirection));
-        bool hitScene = Physics.Raycast(ray, out RaycastHit hit, maxDistance, ~0, QueryTriggerInteraction.Collide);
+        bool hitScene = Physics.Raycast(ray, out RaycastHit hit, maxDistance, Physics.DefaultRaycastLayers,
+            QueryTriggerInteraction.Collide);
         float length = hitScene ? hit.distance : maxDistance;
         bool historyOpen = grandmother != null && grandmother.HistoryOpen;
         bool canClick = !round.IsGameActive() && !historyOpen;
         bool exitHit = canClick && exit != null && hitScene && hit.distance <= 4f &&
             hit.collider.GetComponentInParent<ReturnToMainMenuButton>() == exit;
-        bool playHit = canClick && !awaitingKite && kite.IsReadyToLaunch && hitScene &&
+        bool partHit = canClick && preparation != null && preparation.CanSelect(hitScene ? hit.transform : null, pinch);
+        bool ready = canClick && AtLaunchStand && (preparation == null || preparation.IsAtLaunchStand);
+        bool playHit = ready && !awaitingKite && kite.IsReadyToLaunch && hitScene &&
             hit.transform.IsChildOf(round.floatingStartObject.transform);
-        bool kiteHit = canClick && awaitingKite && activeGrip == null && kite.IsReadyToLaunch &&
+        bool kiteHit = ready && awaitingKite && activeGrip == null && kite.IsReadyToLaunch &&
             hitScene && hit.transform.IsChildOf(kite.transform);
         Button dialogueButton = null;
         if (historyOpen && grandmother.TryGetHistoryButton(ray, length, out Button hitButton, out float historyDistance))
@@ -320,21 +435,22 @@ public sealed class WauHandFlight : MonoBehaviour
             length = historyDistance;
             dialogueButton = hitButton;
         }
-        if (canClick && closeDialogue != null && closeDialogue.isActiveAndEnabled && closeDialogue.IsInteractable())
+        if (canClick && TryHitButton(closeDialogue, ray, length, out float closeDistance))
         {
-            var rect = (RectTransform)closeDialogue.transform;
-            var plane = new Plane(rect.forward, rect.position);
-            if (plane.Raycast(ray, out float distance) && distance <= length &&
-                rect.rect.Contains(rect.InverseTransformPoint(ray.GetPoint(distance))))
-            {
-                length = distance;
-                dialogueButton = closeDialogue;
-            }
+            length = closeDistance;
+            dialogueButton = closeDialogue;
+        }
+        float guideDistance = length;
+        bool guideHit = canClick && !partHit && !kiteHit && !playHit && guideRobot != null && guideRobot.TryHit(ray, length, out guideDistance);
+        if (guideHit)
+        {
+            length = guideDistance;
+            dialogueButton = null;
         }
 
         if (pointer != null)
         {
-            Color color = dialogueButton != null || exitHit || playHit || kiteHit ? TargetColor : PointerColor;
+            Color color = guideHit || dialogueButton != null || exitHit || partHit || playHit || kiteHit ? TargetColor : PointerColor;
             pointer.startColor = color;
             pointer.endColor = color;
             pointer.SetPosition(0, ray.origin);
@@ -342,8 +458,14 @@ public sealed class WauHandFlight : MonoBehaviour
         }
 
         if (!grip.JustPinched) return false;
-        if (dialogueButton != null) dialogueButton.onClick.Invoke();
+        if (guideHit) AskGuide();
+        else if (dialogueButton != null) dialogueButton.onClick.Invoke();
         else if (exitHit) exit.GoBackToMainMenu();
+        else if (partHit)
+        {
+            assemblyGrip = grip;
+            preparation.Grab(ray, handRotation, controllerMode || !preparation.CanSelect(null, pinch));
+        }
         else if (playHit)
         {
             awaitingKite = true;
@@ -362,6 +484,15 @@ public sealed class WauHandFlight : MonoBehaviour
             hasPlayed = true;
             round.StartGameStats();
         }
-        return dialogueButton != null || exitHit || playHit || kiteHit;
+        return guideHit || dialogueButton != null || exitHit || partHit || playHit || kiteHit;
+    }
+
+    private static bool TryHitButton(Button button, Ray ray, float maxDistance, out float distance)
+    {
+        distance = maxDistance;
+        if (button == null || !button.isActiveAndEnabled || !button.IsInteractable()) return false;
+        var rect = (RectTransform)button.transform;
+        return new Plane(rect.forward, rect.position).Raycast(ray, out distance) &&
+            distance <= maxDistance && rect.rect.Contains(rect.InverseTransformPoint(ray.GetPoint(distance)));
     }
 }

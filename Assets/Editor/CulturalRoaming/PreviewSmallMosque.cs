@@ -15,7 +15,7 @@ public static class PreviewSmallMosque
     const string TextureResult = "Library/CulturalRoaming/texture-small-mosque.txt";
     const string MaterialsFolder = "Assets/CulturalRoaming/Imported/SmallMosque/Materials";
     const string TexturesFolder = "Assets/CulturalRoaming/Imported/SmallMosque/textures/";
-    const string Model = "Assets/CulturalRoaming/Imported/SmallMosque/source/Small Mosque.blend";
+    const string Model = "Assets/CulturalRoaming/Imported/SmallMosque/source/Small Mosque.fbx";
 
     [InitializeOnLoadMethod]
     static void Initialize()
@@ -169,7 +169,7 @@ public static class PreviewSmallMosque
                 throw new Exception("Open Cultural Roaming.unity before placing the preview.");
 
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(Model);
-            if (model == null) throw new Exception("Unity has not imported Small Mosque.blend.");
+            if (model == null) throw new Exception("Unity has not imported Small Mosque.fbx.");
             var all = scene.GetRootGameObjects().SelectMany(go => go.GetComponentsInChildren<Transform>(true)).ToArray();
             var area = all.First(t => t.name == "Malay Area");
             if (all.Any(t => t.name == "Small Mosque - Preview"))

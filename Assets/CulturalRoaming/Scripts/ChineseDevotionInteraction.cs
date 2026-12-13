@@ -42,15 +42,16 @@ namespace CulturalRoaming
             var handleRenderer = mallet.GetComponentsInChildren<Renderer>().FirstOrDefault(r => r.name.ToLowerInvariant().Contains("handle"));
             if (!headRenderer || !handleRenderer || !fishRenderer) { Debug.LogWarning("Wooden fish mallet meshes missing."); enabled = false; return; }
             head = headRenderer.transform; initialPosition = mallet.localPosition; initialRotation = mallet.localRotation; initialScale = mallet.localScale;
-            var all = mallet.GetComponentsInChildren<Renderer>(); Bounds b = all[0].bounds; foreach (var r in all.Skip(1)) b.Encapsulate(r.bounds);
-            var box = mallet.gameObject.AddComponent<BoxCollider>(); FitBox(box, b); box.isTrigger = false;
+            var box = mallet.gameObject.AddComponent<BoxCollider>();
+            FitBox(box, mallet.GetComponentsInChildren<MeshFilter>());
+            box.isTrigger = false;
             var body = mallet.gameObject.AddComponent<Rigidbody>(); body.isKinematic = false; body.useGravity = true; body.mass = .25f; body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             if (!fish.GetComponentInChildren<Collider>()) { var fishCollider = fishRenderer.gameObject.AddComponent<MeshCollider>(); fishCollider.sharedMesh = fishRenderer.GetComponent<MeshFilter>()?.sharedMesh; }
-            // The altar model has no imported collider; add its mesh so dropped props land on the table.
-            var altar = GameObject.Find("chinese_commode (1)");
-            if (altar && !altar.GetComponentInChildren<Collider>()) { var surface = altar.GetComponentsInChildren<MeshFilter>().FirstOrDefault(f => f.name == "body" && f.sharedMesh); if (surface) { var altarCollider = surface.gameObject.AddComponent<MeshCollider>(); altarCollider.sharedMesh = surface.sharedMesh; } }
             grab = mallet.gameObject.AddComponent<WoodenFishMalletGrab>(); grab.colliders.Clear(); grab.colliders.Add(box);
-            grab.movementType = XRBaseInteractable.MovementType.Instantaneous; grab.throwOnDetach = true; grab.useDynamicAttach = false;
+            // Keep the held mallet in the physics solver against the altar and wooden fish.
+            grab.movementType = XRBaseInteractable.MovementType.VelocityTracking;
+            grab.throwOnDetach = true;
+            grab.useDynamicAttach = false;
             var grip = new GameObject("Mallet handle grip").transform; grip.SetParent(mallet, false);
             var direction = (handleRenderer.bounds.center - headRenderer.bounds.center).normalized;
             grip.position = handleRenderer.bounds.center + direction * Mathf.Min(.09f, handleRenderer.bounds.extents.magnitude * .5f);
@@ -64,11 +65,28 @@ namespace CulturalRoaming
             var feedbackObject = new GameObject("Merit feedback"); feedback = feedbackObject.AddComponent<TextMeshPro>(); feedback.fontSize = 1.2f; feedback.alignment = TextAlignmentOptions.Center; feedback.color = new Color(1f, .82f, .35f); feedback.rectTransform.sizeDelta = new Vector2(3, 1); feedback.gameObject.SetActive(false);
             ResetSession();
         }
-        static void FitBox(BoxCollider box, Bounds bounds)
+        static void FitBox(BoxCollider box, MeshFilter[] parts)
         {
-            var min = Vector3.one * float.PositiveInfinity; var max = Vector3.one * float.NegativeInfinity;
-            for (int x=0;x<2;x++) for (int y=0;y<2;y++) for (int z=0;z<2;z++) { var p=box.transform.InverseTransformPoint(new Vector3(x==0?bounds.min.x:bounds.max.x,y==0?bounds.min.y:bounds.max.y,z==0?bounds.min.z:bounds.max.z)); min=Vector3.Min(min,p);max=Vector3.Max(max,p); }
-            box.center=(min+max)*.5f; box.size=max-min;
+            var min = Vector3.one * float.PositiveInfinity;
+            var max = Vector3.one * float.NegativeInfinity;
+            foreach (var part in parts)
+            {
+                if (!part.sharedMesh) continue;
+                var bounds = part.sharedMesh.bounds;
+                var toMallet = box.transform.worldToLocalMatrix * part.transform.localToWorldMatrix;
+                for (int x = 0; x < 2; x++)
+                    for (int y = 0; y < 2; y++)
+                        for (int z = 0; z < 2; z++)
+                        {
+                            var point = toMallet.MultiplyPoint3x4(new Vector3(x == 0 ? bounds.min.x : bounds.max.x,
+                                y == 0 ? bounds.min.y : bounds.max.y, z == 0 ? bounds.min.z : bounds.max.z));
+                            min = Vector3.Min(min, point);
+                            max = Vector3.Max(max, point);
+                        }
+            }
+            if (float.IsInfinity(min.x)) return;
+            box.center = (min + max) * .5f;
+            box.size = max - min;
         }
         static AudioClip CreateWoodTap()
         {

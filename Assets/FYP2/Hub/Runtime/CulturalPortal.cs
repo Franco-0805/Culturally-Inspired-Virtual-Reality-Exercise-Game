@@ -16,6 +16,7 @@ namespace FYP2.Hub
         public Button enterButton,cancelButton;
         public float activationDistance=2.6f;
         public bool IsOpen=>confirmation&&confirmation.gameObject.activeSelf;
+        public bool IsAvailable => Application.CanStreamedLevelBeLoaded(sceneName);
         bool dismissed;
         void Start(){enterButton.onClick.AddListener(Confirm);cancelButton.onClick.AddListener(Cancel);Refresh();confirmation.gameObject.SetActive(false);SessionLanguage.Changed+=Refresh;LocalGameDatabase.Changed+=Refresh;}
         void OnDestroy(){SessionLanguage.Changed-=Refresh;LocalGameDatabase.Changed-=Refresh;}
@@ -39,7 +40,18 @@ namespace FYP2.Hub
             if(enterButton)GardenUI.Label(enterButton,SessionLanguage.Text("ENTER EXPERIENCE","进入体验"));
             if(cancelButton)GardenUI.Label(cancelButton,SessionLanguage.Text("KEEP EXPLORING","继续游园"));
         }
-        public void Confirm(){if(!IsOpen||hub.HasModal||SceneTravel.IsBusy)return;if(gameId=="silat")HubPrototypeReturn.Begin(hub.font);SceneTravel.Load(sceneName,gameId);}
+        public void Confirm()
+        {
+            if(!IsOpen||hub.HasModal)return;
+            EnterExperience();
+        }
+        internal void EnterExperience()
+        {
+            if(SceneTravel.IsBusy || !IsAvailable)return;
+            if(gameId=="silat"||gameId==SceneTravel.CulturalRoamingPortalId)
+                HubPrototypeReturn.Begin(sceneName,hub.font);
+            SceneTravel.Load(sceneName,gameId);
+        }
         public void Cancel(){dismissed=true;confirmation.gameObject.SetActive(false);}
     }
 }

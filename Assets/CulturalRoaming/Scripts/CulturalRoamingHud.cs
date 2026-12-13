@@ -41,7 +41,7 @@ namespace CulturalRoaming
         XRDeviceSimulator simulator;
         IslandDayNightCycle dayNight;
         Vector3 previousPosition;
-        bool wasRunning;
+        bool wasRunning, layoutInitialized, chineseLayout;
         XRBaseController leftController, rightController;
         readonly RoamingInactivity inactivity = new RoamingInactivity();
         float penaltyShownUntil, lastPenalty;
@@ -67,12 +67,12 @@ namespace CulturalRoaming
             canvas.worldCamera = view;
             canvas.sortingOrder = 200;
             var background = root.AddComponent<Image>();
-            background.color = new Color(.025f, .065f, .06f, .85f);
+            background.color = new Color(.025f, .065f, .06f, .94f);
             background.raycastTarget = false;
             heading = Label("Track", new Vector2(16, -12), new Vector2(238, 22), 15);
             heading.color = new Color(.61f, .82f, .72f);
-            values = Label("Values", new Vector2(16, -39), new Vector2(238, 150), 19);
-            values.lineSpacing = 5;
+            values = Label("Values", new Vector2(16, -39), new Vector2(238, 175), 21);
+            values.lineSpacing = 1;
             var bar = new GameObject("Stamina Bar", typeof(RectTransform), typeof(Image));
             fill = bar.GetComponent<RectTransform>();
             fill.SetParent(panel, false);
@@ -161,8 +161,15 @@ namespace CulturalRoaming
             if (!module || !view) return;
             panel.gameObject.SetActive(module.InChinese||module.InMalay);
             bool chinese = module.InChinese;
+            if (!layoutInitialized || chinese != chineseLayout)
+            {
+                layoutInitialized = true;
+                chineseLayout = chinese;
+                heading.fontSize = chinese ? 16f : 15f;
+                values.fontSize = chinese ? 23f : 21f;
+            }
             bool showingInactivity = UpdateInactivity(chinese);
-            panel.sizeDelta = new Vector2(270, (chinese ? 140 : 205) + (showingInactivity ? 25 : 0));
+            panel.sizeDelta = new Vector2(270, (chinese ? 170 : 220) + (showingInactivity ? 25 : 0));
             fill.gameObject.SetActive(!chinese);
             if(chinese)ChineseMinutes=ChineseTrackSchedule.MinuteAt(module.ChineseScore.Elapsed);
             if (chinese && module.ChineseTasksActive && !(module.ChineseGuide && module.ChineseGuide.IntroOpen))
@@ -184,26 +191,24 @@ namespace CulturalRoaming
             wasRunning = running;
             foreach (var mover in movers) if (mover) mover.moveSpeed = CurrentMoveSpeed;
             if (simulator) simulator.keyboardBodyTranslateMultiplier = CurrentMoveSpeed / Mathf.Max(.01f, simulator.keyboardZTranslateSpeed);
-            heading.text = chinese ? "CHINESE TRACK" : module.InMalay ? "MALAY TRACK  24(8mins)" : "CULTURAL ROAMING";
+            heading.text = chinese ? "CHINESE TRACK" : module.InMalay ? "MALAY TRACK" : "CULTURAL ROAMING";
             int minute = Mathf.FloorToInt(GameMinutes);
             int remaining = Mathf.CeilToInt(Mathf.Max(0f, CulturalRoamingModule.MalayRoundSeconds - module.RoundElapsedSeconds));
             if (chinese)
             {
                 int chineseMinute = Mathf.FloorToInt(ChineseMinutes);
-                values.text = $"TIME          {chineseMinute / 60:00}:{chineseMinute % 60:00}\nKARMA      {ChineseKarma:0.#}\nQI               {Mathf.CeilToInt(ChineseQi)}%";
+                int left = Mathf.CeilToInt(Mathf.Max(0f, ChineseTrackSchedule.RoundSeconds - module.ChineseScore.Elapsed));
+                values.text = $"TIME          {chineseMinute / 60:00}:{chineseMinute % 60:00}\nREMAIN    {left / 60:00}:{left % 60:00}\nKARMA      {ChineseKarma:0.#}\nQI               {Mathf.CeilToInt(ChineseQi)}%";
             }
             else values.text = $"TIME          {minute / 60:00}:{minute % 60:00}\nREMAIN    {remaining / 60:00}:{remaining % 60:00}\nSCORE       {Score:0.#}\nSTAMINA   {Mathf.CeilToInt(Stamina)}%\nCLEANED   {CollectedCans}\n{ActionHint}";
             fill.sizeDelta = new Vector2(238 * Stamina / 100f, 3);
-            // Camera-relative world canvas works in both simulator and stereo rendering.
-            float depth = Mathf.Max(.6f, view.nearClipPlane + .1f);
-            float height = 2f * depth * Mathf.Tan(view.fieldOfView * Mathf.Deg2Rad * .5f);
-            float scale = height * .21f / 180f;
-            float width = height * view.aspect;
-            scale = Mathf.Min(scale, width * .28f / 270f);
-            panel.localScale = Vector3.one * scale;
+            // Use visual angles so stereo aspect ratios cannot push the panel offscreen.
+            float depth = Mathf.Max(1.2f, view.nearClipPlane + .1f);
+            float unit = Mathf.Tan((chinese ? 10f : 8f) * Mathf.Deg2Rad) * depth / 135f;
+            panel.localScale = Vector3.one * unit;
             panel.localRotation = Quaternion.identity;
-            panel.localPosition = new Vector3(-width * .5f + width * .025f + 135 * scale,
-                -height * .5f + height * .065f + (chinese ? 70f : 102.5f) * scale, depth);
+            panel.localPosition = new Vector3(-depth * Mathf.Tan((chinese ? 13f : 16f) * Mathf.Deg2Rad),
+                -depth * Mathf.Tan((chinese ? 11f : 14f) * Mathf.Deg2Rad), depth);
         }
 
         void OnDestroy() { if (panel) Destroy(panel.gameObject); }

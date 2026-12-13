@@ -16,12 +16,16 @@ using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Inputs.Simulation;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
+using Newtonsoft.Json.Linq;
+using TMPro;
 using Object=UnityEngine.Object;
 namespace FYP2.Editor
 {
     public static class TaiChiRoutineVerification
     {
-        const string Pending="FYP2.RoutineVerification.Pending",Output="Documentation/FYP2/TaiChi";
+        const string Pending="FYP2.RoutineVerification.Pending", RegressionScene="FYP2.TaiChi.RegressionScene";
+        static bool Regression => SessionState.GetString(RegressionScene,"")!="";
+        static string Output => Regression ? "Library/FYP2/TaiChiWebcamRegression" : "Documentation/FYP2/TaiChi";
         const BindingFlags Private=BindingFlags.NonPublic|BindingFlags.Instance;
         static IEnumerator steps;static int frame;static bool oldBackground,oldLanguage,hadHistory;
         static string history,originalHistory;
@@ -36,11 +40,31 @@ namespace FYP2.Editor
             if(!EditorApplication.isPlaying)
             {
                 if(EditorSceneManager.GetActiveScene().path!=TaiChiSceneBuilder.ScenePath)throw new InvalidOperationException("Open TaiChiPractice first.");
-                EditorSceneManager.SaveScene(EditorSceneManager.GetActiveScene());SessionState.SetBool(Pending,true);EditorApplication.isPlaying=true;
+                if(EditorSceneManager.GetActiveScene().isDirty)EditorSceneManager.SaveScene(EditorSceneManager.GetActiveScene());SessionState.SetBool(Pending,true);EditorApplication.isPlaying=true;
             }
             else Begin();
         }
-        static void OnPlay(PlayModeStateChange state){if(state==PlayModeStateChange.EnteredPlayMode&&SessionState.GetBool(Pending,false)){SessionState.SetBool(Pending,false);Begin();}}
+        public static void RunControllerRegression()
+        {
+            var scene=EditorSceneManager.GetActiveScene();
+            if(EditorApplication.isPlayingOrWillChangePlaymode || scene.isDirty || EditorSceneManager.sceneCount!=1 || string.IsNullOrEmpty(scene.path))
+                throw new InvalidOperationException("Save the active scene and stop Play before the controller regression.");
+            SessionState.SetString(RegressionScene,scene.path);
+            Directory.CreateDirectory(Output);
+            if(scene.path!=TaiChiSceneBuilder.ScenePath)EditorSceneManager.OpenScene(TaiChiSceneBuilder.ScenePath);
+            Run();
+        }
+        static void OnPlay(PlayModeStateChange state)
+        {
+            if(state==PlayModeStateChange.EnteredPlayMode&&SessionState.GetBool(Pending,false)){SessionState.SetBool(Pending,false);Begin();}
+            if(state==PlayModeStateChange.EnteredEditMode && Regression)
+            {
+                string original=SessionState.GetString(RegressionScene,"");
+                SessionState.EraseString(RegressionScene);
+                if(File.Exists(original) && original!=TaiChiSceneBuilder.ScenePath && !EditorSceneManager.GetActiveScene().isDirty)
+                    EditorSceneManager.OpenScene(original);
+            }
+        }
         static void Begin(){checks.Clear();history=null;oldBackground=Application.runInBackground;oldLanguage=SessionLanguage.IsChinese;Application.runInBackground=true;frame=-1;steps=Steps();EditorApplication.update+=Tick;}
         static void Tick()
         {
@@ -54,19 +78,91 @@ namespace FYP2.Editor
             TaiChiPracticeGame g;
             do{g=Object.FindObjectOfType<TaiChiPracticeGame>();if(g&&g.PracticePanel&&g.leftController.model&&g.rightController.model)break;yield return null;}while(EditorApplication.timeSinceStartup<deadline);
             Check(g&&g.PracticePanel,"Practice scene initializes with visible native controllers");
-            simulator=Object.FindObjectOfType<XRDeviceSimulator>();Check(simulator,"Native XR Device Simulator is retained");
+            simulator=DragonHudVerification.IsolateSimulator();Check(simulator,"Native XR Device Simulator is retained");
             var store=g.GetComponent<SessionResultStore>();store.allowCloudSave=false;oldDatabasePath=LocalGameDatabase.VerificationPath;LocalGameDatabase.Close();LocalGameDatabase.VerificationPath=Path.GetFullPath("Library/FYP2/GameplayVerification/"+Guid.NewGuid().ToString("N")+"/test.db");history=store.LocalPath;
             Check(g.RoutineCount==6&&Mathf.Abs(g.requiredHoldSeconds-17)<.01f&&Mathf.Abs(g.successDisplaySeconds-2)<.01f&&TaiChiRoutine.NominalSeconds==180,"Six sourced stepping drills have a nominal 180 second route");
             Check(!g.playerRig.GetComponentsInChildren<TunnelingVignetteController>(true).Any(v=>v.isActiveAndEnabled),"Unwanted movement vignette stays disabled");
-            CheckBoundary();FYP2ExpansionCapture.Capture();
-            SessionLanguage.SetChinese(false);g.flow.BeginPlaying();
+            CheckBoundary();if(!Regression)FYP2ExpansionCapture.Capture();
+            SessionLanguage.SetChinese(false);
+            CheckIntro(g, "polish-briefing-en.png");
+            g.flow.ShowTutorial();
+            CheckIntro(g, "polish-how-to-play-en.png");
+            SessionLanguage.SetChinese(true);
+            CheckIntro(g, "polish-how-to-play-zh.png");
+            SessionLanguage.SetChinese(false);
+            g.sessionPanel.PrimaryButton.onClick.Invoke();
+            Check(g.flow.Phase == SessionPhase.Preparing && !g.flow.AcceptsGameplay,
+                "The tutorial enters setup before the first drill");
+            g.CameraSetupPanel.transform.Find("Controllers only").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
             for(int i=0;i<5;i++){Hands(g,false,false);yield return null;}
             Check(g.Stage==PracticeStage.Positioning&&g.PositioningRemaining>1&&!g.leftTarget.gameObject.activeSelf,"The guide first prepares the stance with hand circles hidden");
             float demo=g.PositioningRemaining;g.flow.Pause();
-            double until=EditorApplication.timeSinceStartup+.25;while(EditorApplication.timeSinceStartup<until)yield return null;
-            Check(Mathf.Abs(demo-g.PositioningRemaining)<.01f,"Pause freezes stance preparation and teacher route");g.flow.Resume();
+            var masterHead = g.guideRoot ? g.guideRoot.GetComponentsInChildren<Transform>(false).FirstOrDefault(t => t.name == "Head" && t.GetComponent<MeshRenderer>() == null) : null;
+            Quaternion pausedHeadStart = masterHead ? masterHead.rotation : Quaternion.identity;
+            float maxPausedHeadSpin = 0f;
+            double until=EditorApplication.timeSinceStartup+.35;
+            while(EditorApplication.timeSinceStartup<until)
+            {
+                yield return null;
+                if (masterHead) maxPausedHeadSpin = Mathf.Max(maxPausedHeadSpin, Quaternion.Angle(pausedHeadStart, masterHead.rotation));
+            }
+            Check(Mathf.Abs(demo-g.PositioningRemaining)<.01f,"Pause freezes stance preparation and teacher route");
+            Check(maxPausedHeadSpin < 55f, "Teacher head stays anatomically clamped without 360-degree spin during Pause/UI (max delta " + maxPausedHeadSpin.ToString("0.1") + " deg)");
+            g.flow.Resume();
             deadline=EditorApplication.timeSinceStartup+17;while(g.Stage!=PracticeStage.Matching&&EditorApplication.timeSinceStartup<deadline){Hands(g,false,false);yield return null;}
             Check(g.Stage==PracticeStage.Matching&&g.HeldSeconds==0&&!g.PracticeButton.gameObject.activeSelf,"Following begins automatically without a START button");
+            until=EditorApplication.timeSinceStartup+.12;while(EditorApplication.timeSinceStartup<until){Hands(g,false,false);yield return null;}
+            var mirror=GameObject.Find("Tai Chi teaching mirror");
+            var preview=GameObject.Find("Tai Chi player preview");
+            var mirrorCamera=GameObject.Find("Tai Chi mirror camera")?.GetComponent<Camera>();
+            Check(mirror&&preview&&mirrorCamera&&mirrorCamera.targetTexture&&mirrorCamera.targetTexture.IsCreated()&&
+                mirrorCamera.stereoTargetEye==StereoTargetEyeMask.None,"Teaching mirror uses a live single-camera render of the rigged player model");
+            var avatar = preview.GetComponentInChildren<Animator>();
+            Check(avatar && avatar.avatar && avatar.avatar.isHuman, "The mirror uses the separate humanoid player avatar");
+            Check(g.head.InverseTransformPoint(g.guideRoot.position).x < 0 &&
+                g.head.InverseTransformPoint(mirror.transform.position).x > 0 &&
+                g.PracticePanel.transform.position.y > mirror.transform.position.y,
+                "Coach, teaching mirror and cue panel occupy separate sides and heights");
+            Capture(g, "polish-practice-overview.png");
+            var mirrorLeft=GameObject.Find("Mirror left hand target")?.GetComponent<LineRenderer>();
+            var mirrorRight=GameObject.Find("Mirror right hand target")?.GetComponent<LineRenderer>();
+            Check(mirrorLeft&&mirrorRight,"Both live hand cues are present in the player preview");
+            var separation=mirrorRight.transform.localPosition-mirrorLeft.transform.localPosition;
+            var reference=Quaternion.Inverse(Quaternion.Euler(0,g.head.eulerAngles.y,0))*(g.rightTarget.position-g.leftTarget.position);
+            Check(mirrorLeft.enabled&&mirrorRight.enabled&&Vector3.Distance(separation,reference)<.03f&&
+                mirrorLeft.startColor.b>mirrorLeft.startColor.r&&mirrorRight.startColor.r>mirrorRight.startColor.b,
+                "Both mirror circles keep the live targets' spacing and hand identity");
+            var sample=MeasureMirror(g,mirror);
+            while(sample.MoveNext())yield return null;
+            var previewHead=avatar.GetBoneTransform(HumanBodyBones.Head);
+            float headBefore=previewHead.position.y;
+            Head(new Vector3(0,-.20f,0));until=EditorApplication.timeSinceStartup+.60;
+            while(EditorApplication.timeSinceStartup<until){Hands(g,false,false);yield return null;}
+            Check(headBefore-previewHead.position.y>.04f&&g.HeldSeconds<.01f,"Lowering the tracked head moves the mirror avatar without awarding progress");
+            Check(g.StatusText.text.Contains("Raise your weight"),"A head below the target range receives a raise cue");
+            Head(new Vector3(0,.075f,0));until=EditorApplication.timeSinceStartup+.55;
+            while(EditorApplication.timeSinceStartup<until){Hands(g,false,false);yield return null;}
+            Check(g.StatusText.text.Contains("lower slightly"),"A head above the target range receives a lower cue");
+            SessionLanguage.SetChinese(true);
+            Check(g.StatusText.text.Contains("放低重心"),"Live height guidance is available in Chinese");
+            Capture(g, "polish-height-cue-zh.png");
+            SessionLanguage.SetChinese(false);
+            var foot = avatar.GetBoneTransform(HumanBodyBones.LeftFoot);
+            var elbow = avatar.GetBoneTransform(HumanBodyBones.LeftLowerArm);
+            float footX = foot.position.x, biggestElbowJump = 0;
+            Vector3 lastElbow = elbow.position;
+            Head(new Vector3(.52f,0,0));until=EditorApplication.timeSinceStartup+.72;
+            while(EditorApplication.timeSinceStartup<until)
+            {
+                Hands(g,false,false);
+                yield return null;
+                biggestElbowJump = Mathf.Max(biggestElbowJump, Vector3.Distance(lastElbow, elbow.position));
+                lastElbow = elbow.position;
+            }
+            Check(foot.position.x-footX>.16f && biggestElbowJump<.23f && g.HeldSeconds<.01f,
+                "A large sideways headset move relocates the avatar feet with bounded elbow motion");
+            Head(Vector3.zero);
+            until=EditorApplication.timeSinceStartup+.38;while(EditorApplication.timeSinceStartup<until){Hands(g,false,false);yield return null;}
             until=EditorApplication.timeSinceStartup+.4;while(EditorApplication.timeSinceStartup<until){Hands(g,true,false);yield return null;}
             Check(g.HeldSeconds<.01f,"One hand alone cannot move the route forward");
             until=EditorApplication.timeSinceStartup+.6;while(EditorApplication.timeSinceStartup<until){Hands(g,true,true);yield return null;}
@@ -135,13 +231,19 @@ namespace FYP2.Editor
                     if(EditorApplication.timeSinceStartup>=nextDiagnostic)
                     {
                         nextDiagnostic=EditorApplication.timeSinceStartup+1;
-                        File.WriteAllText("Library/FYP2/routine-live.txt","Phase="+g.flow.Phase+" stage="+g.Stage+" movement="+g.PoseIndex+" held="+g.HeldSeconds+" tracked="+g.BothTracked+" distance="+Vector3.Distance(g.leftController.transform.position,g.leftTarget.position)+"/"+Vector3.Distance(g.rightController.transform.position,g.rightTarget.position));
+                        var left=g.leftController;
+                        File.WriteAllText("Library/FYP2/routine-live.txt","Phase="+g.flow.Phase+" stage="+g.Stage+" movement="+g.PoseIndex+" held="+g.HeldSeconds+" tracked="+g.BothTracked+" distance="+Vector3.Distance(left.transform.position,g.leftTarget.position)+"/"+Vector3.Distance(g.rightController.transform.position,g.rightTarget.position)+" left="+left.transform.localPosition.ToString("F4")+" target="+left.transform.parent.InverseTransformPoint(g.leftTarget.position).ToString("F4")+" input="+left.positionAction.action.ReadValue<Vector3>().ToString("F4"));
                     }
                     if(g.Stage==PracticeStage.Matching&&g.HeldSeconds>3&&!captured)
                     {
                         captured=true;Capture(g,"routine-"+(index+1)+"-en.png");
-                        if(index==2){SessionLanguage.SetChinese(true);Capture(g,"routine-3-zh.png");Check(g.StatusText.text.Contains("跟随"),"Dynamic guidance switches to Chinese");SessionLanguage.SetChinese(false);}
+                        if(index==2){SessionLanguage.SetChinese(true);Capture(g,"routine-3-zh.png");Check(g.StatusText.text.Any(c => c >= '一' && c <= '龥'),"Dynamic guidance switches to Chinese");SessionLanguage.SetChinese(false);}
                         FYP2ExpansionCapture.Shot(g.guideRoot.position+new Vector3(.12f,1.15f,-2.5f),Quaternion.LookRotation(g.guideRoot.position+Vector3.up*.95f-(g.guideRoot.position+new Vector3(.12f,1.15f,-2.5f))),47,Output+"/teacher-flow-"+(index+1)+".png");
+                    }
+                    if(index==3 && g.Stage==PracticeStage.Matching && g.HeldSeconds>11.5f && g.HeldSeconds<12.2f && !File.Exists(Output+"/single-whip-air-wake.png"))
+                    {
+                        Capture(g, "single-whip-air-wake.png");
+                        FYP2ExpansionCapture.Shot(g.guideRoot.position+new Vector3(.10f,1.18f,-2.65f),Quaternion.LookRotation(g.guideRoot.position+Vector3.up*.95f-(g.guideRoot.position+new Vector3(.10f,1.18f,-2.65f))),49,Output+"/teacher-single-whip-peak.png");
                     }
                     yield return null;
                 }
@@ -176,6 +278,48 @@ namespace FYP2.Editor
             g.flow.BeginPlaying();string destination=null;g.flow.PreviewExitOverride=s=>destination=s;g.flow.ReturnToMenu();
             Check(destination=="Main Menu Scence","Return destination is verified without loading Main Menu");
         }
+
+        static IEnumerator MeasureMirror(TaiChiPracticeGame game,GameObject mirror)
+        {
+            var on=new List<float>();
+            var off=new List<float>();
+            try
+            {
+                foreach(bool visible in new[]{false,true,true,false})
+                {
+                    mirror.SetActive(visible);
+                    var timings=visible?on:off;
+                    for(int index=0;index<40;index++)
+                    {
+                        Hands(game,false,false);
+                        yield return null;
+                        if(index>=8)timings.Add(Time.unscaledDeltaTime*1000);
+                    }
+                }
+            }
+            finally { if(mirror)mirror.SetActive(true); }
+            var result=new JObject
+            {
+                {"environment","Unity Editor Play mode / simulated controller input"},
+                {"resolution","384 x 480"},
+                {"mirrorOff",FrameTimings(off)},
+                {"mirrorOn",FrameTimings(on)}
+            };
+            const string path="Library/FYP2/tai-chi-mirror-frame-timing.json";
+            File.WriteAllText(path,result.ToString());
+            Check(on.Count==64&&off.Count==64,"Frame time was sampled with the mirror enabled and disabled. "+path);
+        }
+
+        static JObject FrameTimings(List<float> values)
+        {
+            values.Sort();
+            return new JObject
+            {
+                {"samples",values.Count},
+                {"medianMs",(values[(values.Count-1)/2]+values[values.Count/2])*.5f},
+                {"p95Ms",values[Mathf.CeilToInt(values.Count*.95f)-1]}
+            };
+        }
         static void CheckBoundary()
         {
             Check(GameObject.Find(TaiChiBoundarySetup.Group),"Natural boundary group exists");Physics.SyncTransforms();
@@ -202,14 +346,26 @@ namespace FYP2.Editor
         {
             var info=typeof(XRDeviceSimulator).GetField(field,Private);var state=(XRSimulatedControllerState)info.GetValue(simulator);
             state.devicePosition=controller.transform.parent.InverseTransformPoint(world);state.deviceRotation=Quaternion.identity;state.trigger=0;state.buttons=0;state.isTracked=tracked;state.trackingState=tracked?3:0;info.SetValue(simulator,state);
-            // Editor update and player-loop rates differ. Commit to the actual simulated
-            // Input System device as well, so moving-pose input is not left a frame behind.
+            // Queue a normal input event so position callbacks run in the next Input System update.
             string deviceField=field=="m_LeftControllerState"?"m_LeftControllerDevice":"m_RightControllerDevice";
             var device=typeof(XRDeviceSimulator).GetField(deviceField,Private).GetValue(simulator) as UnityEngine.InputSystem.InputDevice;
-            if(device!=null)InputState.Change(device,state);
+            if(device!=null)UnityEngine.InputSystem.InputSystem.QueueStateEvent(device,state);
         }
         static void Head(Vector3 p){var f=typeof(XRDeviceSimulator).GetField("m_HMDState",Private);var state=(XRSimulatedHMDState)f.GetValue(simulator);state.devicePosition=state.centerEyePosition=p;f.SetValue(simulator,state);}
         static void Capture(TaiChiPracticeGame g,string name){Canvas.ForceUpdateCanvases();FYP2ExpansionCapture.Shot(g.head.position,g.head.rotation,75,Output+"/"+name);}
+        static void CheckIntro(TaiChiPracticeGame game, string captureName)
+        {
+            Canvas.ForceUpdateCanvases();
+            var body = game.sessionPanel.BodyText;
+            body.ForceMeshUpdate();
+            var title = game.sessionPanel.FullPanel.transform.Find("Title").GetComponent<TMP_Text>();
+            var button = (RectTransform)game.sessionPanel.PrimaryButton.transform;
+            float top = body.rectTransform.anchoredPosition.y + body.rectTransform.rect.height * .5f;
+            float bottom = body.rectTransform.anchoredPosition.y - body.rectTransform.rect.height * .5f;
+            Check(!body.isTextOverflowing && top < title.rectTransform.anchoredPosition.y - title.rectTransform.rect.height * .5f &&
+                bottom > button.anchoredPosition.y + button.rect.height * .5f, "Tai Chi intro copy fits between the title and buttons in " + captureName);
+            Capture(game, captureName);
+        }
         static void Finish(Exception exception)
         {
             EditorApplication.update-=Tick;steps=null;
