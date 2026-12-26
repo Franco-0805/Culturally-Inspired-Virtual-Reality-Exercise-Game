@@ -19,7 +19,7 @@ namespace Silat
         Vector3 previousRelative;
         float previousContactTime=-1;
         SilatHandShape handCue;
-        bool wrongShape;
+        bool wrongShape, trackingLost;
         bool guidanceMeshVisible;
         GameObject sideLabel;
         protected override void Awake()
@@ -44,7 +44,8 @@ namespace Silat
         }
         public bool CheckContact(Vector3 palm,bool tracked,float radius)
         {
-            if(!tracked){previousContactTime=-1;SetContact(false,0);return false;}
+            SetTrackingLost(!tracked);
+            if(!tracked){previousContactTime=-1;flashUntil=0;SetContact(false,0);return false;}
             Vector3 relative=palm-transform.position;
             if(IsContacting)radius+=.015f;
             bool hit=relative.sqrMagnitude<=radius*radius;
@@ -60,8 +61,9 @@ namespace Silat
         {
             if(touching&&!IsContacting){ContactCount++;flashUntil=Time.unscaledTime+.18f;onContact.Invoke();}
             IsContacting=touching;
-            if (contactLabel) contactLabel.text = touching ? "HIT" : guidanceMeshVisible ? "" : "REACH";
             SetState(touching||Time.unscaledTime<flashUntil,amount);
+            SetLabel(trackingLost ? "SHOW HAND" : touching ? "HIT" :
+                handCue == SilatHandShape.Fist ? "FIST" : handCue == SilatHandShape.OpenPalm ? "PALM" : "REACH");
         }
         internal void SetHandCue(SilatHandShape expected)
         {
@@ -76,16 +78,25 @@ namespace Silat
         {
             previousContactTime = -1;
             flashUntil = 0;
+            SetTrackingLost(!tracked);
             if (matched && !IsContacting) ContactCount++;
             IsContacting = matched;
             SetWrongShape(tracked && inRange && !matched);
             SetState(matched, 0);
-            if (contactLabel)
-            {
-                string label = !tracked ? "SHOW HAND" : matched ? "MATCH" : guidanceMeshVisible && !inRange ? "" :
-                    handCue == SilatHandShape.Fist ? "MAKE FIST" : "OPEN PALM";
-                if (contactLabel.text != label) contactLabel.text = label;
-            }
+            SetLabel(!tracked ? "SHOW HAND" : matched ? "MATCH" :
+                handCue == SilatHandShape.Fist ? "MAKE FIST" : "OPEN PALM");
+        }
+
+        void SetLabel(string label)
+        {
+            if (contactLabel && contactLabel.text != label) contactLabel.text = label;
+        }
+
+        void SetTrackingLost(bool lost)
+        {
+            if (trackingLost == lost) return;
+            trackingLost = lost;
+            SetVerticesDirty();
         }
 
         internal void SetGuidanceMeshVisible(bool visible)
@@ -118,7 +129,7 @@ namespace Silat
             previousContactTime = -1;
             highlighted = false;
             handCue = SilatHandShape.Unknown;
-            wrongShape = false;
+            wrongShape = trackingLost = false;
             guidanceMeshVisible = false;
             if (sideLabel) sideLabel.SetActive(true);
         }
@@ -160,7 +171,6 @@ namespace Silat
         protected override void OnPopulateMesh(VertexHelper vh)
         {
             vh.Clear();
-            if (guidanceMeshVisible) return;
             Rect r = rectTransform.rect;
             Vector2 c = r.center;
             float radius = Mathf.Min(r.width, r.height) * .43f;
@@ -178,9 +188,27 @@ namespace Silat
                 }
                 return;
             }
-            Color baseColor = highlighted ? new Color(.3f, 1f, .72f) :
+            Color baseColor = trackingLost ? new Color(.55f, .65f, .74f) : highlighted ? new Color(.3f, 1f, .72f) :
                 wrongShape ? new Color(1f, .55f, .25f) : color;
             baseColor.a = 1f;
+            if (guidanceMeshVisible)
+            {
+                // Keep the animated palm clear. The same overlay shader draws the cue even
+                // when a tracked hand or controller would otherwise cover the guide.
+                var backing = new Color(.018f, .03f, .045f, .88f);
+                for (int i = 0; i < 4; i++)
+                {
+                    Arc(vh, c, radius * 1.02f, radius * .09f, i * 90 + 23, 44, backing);
+                    Arc(vh, c, radius, radius * .05f, i * 90 + 25, 40, baseColor);
+                }
+                if (handCue != SilatHandShape.Unknown)
+                {
+                    Vector2 badge = c + Vector2.up * radius;
+                    Arc(vh, badge, radius * .26f, radius * .26f, 0, 360, backing);
+                    DrawShape(vh, badge, radius * .40f, radius * .029f, baseColor);
+                }
+                return;
+            }
             Arc(vh, c, radius * 1.04f, radius * .14f, 0, 360, new Color(.018f, .03f, .045f, .9f));
             for (int i = 0; i < 4; i++)
                 Arc(vh, c, radius, radius * .085f, i * 90 + 8, 74, baseColor);
@@ -192,15 +220,18 @@ namespace Silat
                 Arc(vh, c, radius * .9f, radius * .065f, 90, -360 * progress,
                     new Color(.3f, 1f, .72f));
             if (handCue != SilatHandShape.Unknown)
+                DrawShape(vh, c, radius, radius * .037f, baseColor);
+        }
+
+        void DrawShape(VertexHelper vh, Vector2 c, float radius, float width, Color tint)
+        {
+            var outline = handCue == SilatHandShape.Fist ? FistOutline : PalmOutline;
+            for (int i = 1; i < outline.Length; i++)
+                Stroke(vh, c + radius * outline[i - 1], c + radius * outline[i], width, tint);
+            if (handCue == SilatHandShape.Fist)
             {
-                var outline = handCue == SilatHandShape.Fist ? FistOutline : PalmOutline;
-                for (int i = 1; i < outline.Length; i++)
-                    Stroke(vh, c + radius * outline[i - 1], c + radius * outline[i], radius * .037f, baseColor);
-                if (handCue == SilatHandShape.Fist)
-                {
-                    Stroke(vh, c + radius * new Vector2(-.32f, .06f), c + radius * new Vector2(.2f, .06f), radius * .037f, baseColor);
-                    Stroke(vh, c + radius * new Vector2(.2f, .06f), c + radius * new Vector2(.31f, -.12f), radius * .037f, baseColor);
-                }
+                Stroke(vh, c + radius * new Vector2(-.32f, .06f), c + radius * new Vector2(.2f, .06f), width, tint);
+                Stroke(vh, c + radius * new Vector2(.2f, .06f), c + radius * new Vector2(.31f, -.12f), width, tint);
             }
         }
 

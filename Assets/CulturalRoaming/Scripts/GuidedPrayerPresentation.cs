@@ -23,7 +23,10 @@ public sealed class GuidedPrayerPresentation:MonoBehaviour {
  const float RukukHoldSeconds = .22f;
  bool leftAligned, rightAligned;
  Vector3 standingEye, facing;
- float poseSeconds, bodyScale;
+ float poseSeconds, missedSeconds, bodyScale;
+ float previousDrop, previousPitch;
+ PrayerHoldBar holdBar;
+ string lastHint;
  bool active, dismissed;
  int step=-1;
  readonly string[] titles={"1. Takbir","2. Qiyam","3. Rukuk","4. Iktidal","5. Sujud pertama","6. Duduk antara dua sujud","7. Sujud kedua","8. Kembali berdiri"};
@@ -41,7 +44,7 @@ public sealed class GuidedPrayerPresentation:MonoBehaviour {
     var rect = (RectTransform)go.transform;
     panel = rect;
     panel.SetParent(transform, false);
-    panel.localScale = Vector3.one * .00103f;
+    panel.localScale = Vector3.one * .00116f;
     rect.sizeDelta = new Vector2(660, 426);
     var canvas = go.GetComponent<Canvas>();
     canvas.renderMode = RenderMode.WorldSpace;
@@ -59,8 +62,9 @@ public sealed class GuidedPrayerPresentation:MonoBehaviour {
     gold.raycastTarget = false;
     label = MakeLabel(rect, "Movement", new Vector2(0, 118), new Vector2(604, 86), 26);
     recitation = new SalahRecitation(rect, new Vector2(0, -57));
-    exitHint = MakeLabel(rect, "Exit", new Vector2(0, -194), new Vector2(604, 30), 22);
+    exitHint = MakeLabel(rect, "Exit", new Vector2(0, -194), new Vector2(604, 30), 24);
     exitHint.fontWeight = FontWeight.SemiBold;
+    holdBar = new PrayerHoldBar(rect, -209f, 604f);
     go.SetActive(false);
  }
 
@@ -101,6 +105,8 @@ public sealed class GuidedPrayerPresentation:MonoBehaviour {
     panelBackground.rectTransform.sizeDelta = new Vector2(660, 426);
     label.text = $"<color=#F3D692><b>{titles[step]}</b></color>\n<size=24>{descriptions[step]}</size>";
     recitation.Show(Recitations[step]);
+    lastHint = null;
+    SetHint("Ikut tangan panduan");
     exitHint.gameObject.SetActive(true);
     panel.gameObject.SetActive(true);
  }
@@ -131,24 +137,54 @@ public sealed class GuidedPrayerPresentation:MonoBehaviour {
     }
 
     if (cancel) { Finish(); return; }
-    bool tracked = PrayerPracticeInput.TryWorldHands(module, out var left, out var right);
-    UpdateHand(leftMeshes, ref leftAligned, tracked, left, -1);
-    UpdateHand(rightMeshes, ref rightAligned, tracked, right, 1);
+    bool leftTracked = PrayerPracticeInput.TryWorldHand(module, true, out var left);
+    bool rightTracked = PrayerPracticeInput.TryWorldHand(module, false, out var right);
+    UpdateHand(leftMeshes, ref leftAligned, leftTracked, left, -1);
+    UpdateHand(rightMeshes, ref rightAligned, rightTracked, right, 1);
     var view = module.origin.Camera.transform;
     string correction = null;
-    bool poseMatched = tracked && MatchesStep(view.position, view.forward, left, right, out correction);
-    bool matched = leftAligned && rightAligned && poseMatched;
-    poseSeconds = matched ? poseSeconds + Mathf.Min(deltaTime, .05f) : 0f;
-    string hint = !tracked ? "Pastikan kedua-dua tangan dikesan"
-        : matched ? "Tahan seketika"
-        : correction ?? (leftAligned && rightAligned ? "Ikut posisi badan" : "Ikut tangan panduan");
-    exitHint.text = hint + "  |  B / Esc: Keluar";
-    if (poseSeconds < (step == RukukStep ? RukukHoldSeconds : HoldSeconds)) return;
+    bool tracked = leftTracked && rightTracked;
+    bool matched = tracked && MatchesStep(view.position, view.forward, left, right, out correction)
+        && leftAligned && rightAligned;
+
+    // A brief pose wobble pauses the hold. Missing tracking invalidates it immediately.
+    float duration = step == RukukStep ? RukukHoldSeconds : HoldSeconds;
+    if (matched)
+    {
+        missedSeconds = 0f;
+        poseSeconds += Mathf.Clamp(deltaTime, 0f, .05f);
+    }
+    else
+    {
+        missedSeconds += deltaTime;
+        if (!tracked || missedSeconds > .10f) poseSeconds = 0f;
+    }
+    holdBar.Set(poseSeconds / duration);
+    if (!leftTracked && !rightTracked) SetHint("Pastikan kedua-dua tangan dikesan");
+    else if (!leftTracked) SetHint("Tangan kiri tidak dikesan");
+    else if (!rightTracked) SetHint("Tangan kanan tidak dikesan");
+    else if (matched) SetHint("Tahan seketika");
+    else if (correction != null) SetHint(correction);
+    else if (leftAligned != rightAligned) SetHint(leftAligned ? "Laraskan tangan kanan" : "Laraskan tangan kiri");
+    else if (!leftAligned) SetHint("Ikut tangan panduan");
+    else SetHint(step == RukukStep ? "Tunduk sedikit" : "Ikut posisi badan");
+    if (!matched || poseSeconds < duration) return;
     visuals.PulsePrayerHand(true, .28f, .075f);
     visuals.PulsePrayerHand(false, .28f, .075f);
-    poseSeconds = 0f;
     if (step + 1 == titles.Length) CompletePrayer();
-    else ShowStep(step + 1);
+    else
+    {
+        previousDrop = (standingEye.y - view.position.y) / bodyScale;
+        previousPitch = Vector3.Angle(view.forward, Vector3.up) - 90f;
+        ShowStep(step + 1);
+    }
+ }
+
+ void SetHint(string hint)
+ {
+    if (hint == lastHint) return;
+    lastHint = hint;
+    exitHint.text = hint + "  |  B / Esc: Keluar";
  }
 
  public void Begin()
@@ -201,6 +237,7 @@ public sealed class GuidedPrayerPresentation:MonoBehaviour {
     bool inPlace = tracked && (step == RukukStep
         ? IsNearKnee(offset / bodyScale, aligned)
         : offset.sqrMagnitude <= radius * radius);
+    if (inPlace && !aligned) visuals.PulsePrayerHand(side < 0, .16f, .04f);
     SetAligned(meshes, ref aligned, inPlace);
  }
 
@@ -224,7 +261,8 @@ public sealed class GuidedPrayerPresentation:MonoBehaviour {
 
  void ResetAlignment()
  {
-    poseSeconds = 0f;
+    poseSeconds = missedSeconds = 0f;
+    holdBar?.Set(0);
     SetAligned(leftMeshes, ref leftAligned, false);
     SetAligned(rightMeshes, ref rightAligned, false);
  }
@@ -238,6 +276,18 @@ public sealed class GuidedPrayerPresentation:MonoBehaviour {
     if (Vector3.Dot(horizontal, facing) < .72f)
     {
         correction = "Hadap arah kiblat";
+        return false;
+    }
+    // Adjacent pose tolerances overlap. Require a small movement in either
+    // height or pitch so one stationary pose cannot finish two body actions.
+    if ((step == 3 || step == 5) && previousDrop - drop < .025f && previousPitch - pitch < 4f)
+    {
+        correction = step == 3 ? "Tegakkan badan" : "Angkat pandangan sedikit";
+        return false;
+    }
+    if (step == 6 && drop - previousDrop < .025f && pitch - previousPitch < 4f)
+    {
+        correction = "Tunduk sedikit";
         return false;
     }
     if (step is 4 or 6)

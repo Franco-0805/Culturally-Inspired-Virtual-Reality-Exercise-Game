@@ -3,18 +3,18 @@ using UnityEngine;
 
 namespace CulturalRoaming
 {
-    /// <summary>Awards half a point for each newly turned Quran sheet, once per Malay round.</summary>
+    /// <summary>Credits each new spread once per Malay round.</summary>
     public sealed class QuranReadingProgress : MonoBehaviour
     {
-        const float PointsPerNewPage = .5f;
-        const float MaximumBonus = 9f;
+        public const float MaximumBonus = 9f;
         readonly HashSet<int> seenPages = new HashSet<int>();
         CulturalRoamingModule module;
         CulturalRoamingHud hud;
         QuranPageTurner book;
 
         public int UniquePagesTurned => seenPages.Count;
-        public float BonusPoints { get; private set; }
+        public int AvailableTurns => book ? book.TurnCount : 0;
+        public float BonusPoints => AvailableTurns == 0 ? 0f : MaximumBonus * UniquePagesTurned / AvailableTurns;
 
         public void Initialize(CulturalRoamingModule owner, CulturalRoamingHud display, QuranPageTurner pageTurner)
         {
@@ -30,7 +30,6 @@ namespace CulturalRoaming
         public void ResetSession()
         {
             seenPages.Clear();
-            BonusPoints = 0f;
             if (book) book.ResetPages();
         }
 
@@ -38,10 +37,8 @@ namespace CulturalRoaming
         {
             if (!forward || !module || !module.InMalay || module.IsTravelling ||
                 module.RoundElapsedSeconds >= CulturalRoamingModule.MalayRoundSeconds ||
-                !seenPages.Add(pageIndex)) return;
-            float awarded = Mathf.Min(PointsPerNewPage, MaximumBonus - BonusPoints);
-            if (awarded <= 0f) return;
-            BonusPoints += awarded;
+                pageIndex < 0 || pageIndex >= AvailableTurns) return;
+            seenPages.Add(pageIndex);
         }
 
         void OnDestroy() { if (book) book.PageTurned -= OnPageTurned; }

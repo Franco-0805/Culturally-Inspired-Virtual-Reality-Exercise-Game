@@ -43,6 +43,9 @@ public sealed class WauHandFlight : MonoBehaviour
     private XRHandSubsystem hands;
     private Grip activeGrip;
     private Grip assemblyGrip;
+    private const float TrackingGrace = .18f;
+    private float reacquireUntil = -1f;
+    private float nextAlignmentPulse;
     private Transform lineAnchor;
     private Material pointerMaterial;
     private LineRenderer leftPointer;
@@ -199,6 +202,7 @@ public sealed class WauHandFlight : MonoBehaviour
 
     private void Update()
     {
+        bool previousMode = controllerMode;
 #if UNITY_EDITOR
         controllerMode = simulationHands != null && simulationLeft != null && simulationRight != null;
 #else
@@ -229,28 +233,56 @@ public sealed class WauHandFlight : MonoBehaviour
             right.Read(hands != null ? hands.rightHand : default);
         }
 
-        bool clickedLeft = UpdatePointer(left, leftPointer);
-        if (clickedLeft || UpdatePointer(right, rightPointer)) return;
-
         bool inFlight = round.IsGameActive();
-        if (!inFlight) activeGrip = null;
-        bool releaseFlight = inFlight && activeGrip != null && !activeGrip.Pinched;
+        if (inFlight)
+        {
+            // The kite string is the only aim cue during flight. Menu rays and
+            // their physics queries are only needed on the ground.
+            HideAimRays();
+            bool requirePinch = true;
 #if UNITY_EDITOR
-        if (simulationHands != null) releaseFlight = false;
+            if (simulationHands != null) requirePinch = false;
 #endif
-        if (activeGrip != null && (!activeGrip.Tracked || releaseFlight))
+            UpdateFlightGrip(previousMode != controllerMode, requirePinch, Time.unscaledTime);
+        }
+        else
+        {
+            activeGrip = null;
+            reacquireUntil = -1f;
+            if (UpdatePointer(left, leftPointer) || UpdatePointer(right, rightPointer)) return;
+        }
+        if (lineReel != null) lineReel.SetActive(inFlight && activeGrip != null);
+        UpdateGuidance(inFlight);
+    }
+
+    private void HideAimRays()
+    {
+        if (leftPointer != null && leftPointer.enabled) leftPointer.enabled = false;
+        if (rightPointer != null && rightPointer.enabled) rightPointer.enabled = false;
+    }
+
+    private void UpdateFlightGrip(bool sourceChanged, bool requirePinch, float now)
+    {
+        if (activeGrip != null && !activeGrip.Tracked)
+        {
+            // Freeze the line at its last valid pose during a brief occlusion.
+            // An intentional pinch with the other hand can always take over.
+            if (reacquireUntil < 0f) reacquireUntil = now + TrackingGrace;
+            if (now < reacquireUntil && !left.JustPinched && !right.JustPinched) return;
+            activeGrip = null;
+        }
+        if (activeGrip != null && requirePinch && !activeGrip.Pinched)
             activeGrip = null;
 
-        if (inFlight && activeGrip == null)
-        {
-            if (right.JustPinched) activeGrip = right;
-            else if (left.JustPinched) activeGrip = left;
-            if (activeGrip != null) CaptureGripReference(activeGrip);
-        }
-
-        if (lineReel != null) lineReel.SetActive(inFlight && activeGrip != null);
-        if (inFlight && activeGrip != null) UpdateGrip();
-        UpdateGuidance(inFlight);
+        bool resetPose = sourceChanged || reacquireUntil >= 0f || activeGrip == null;
+        reacquireUntil = -1f;
+        if (activeGrip == null)
+            activeGrip = right.JustPinched ? right : left.JustPinched ? left : null;
+        if (activeGrip == null) return;
+        // Wrist and controller aim axes differ. Their first pair of poses
+        // must never be interpreted as a steering movement.
+        if (resetPose) CaptureGripReference(activeGrip);
+        UpdateGrip();
     }
 
     private void UpdateGuidance(bool inFlight)
@@ -286,7 +318,9 @@ public sealed class WauHandFlight : MonoBehaviour
         }
 
         string message;
-        if (inFlight)
+        if (inFlight && activeGrip == null)
+            message = controllerMode ? "Squeeze either trigger to take the line." : "Pinch with either hand to take the line.";
+        else if (inFlight)
         {
 #if UNITY_EDITOR
             message = kite.IsFlightPaused ? "Wau paused. Release G to continue." :
@@ -399,12 +433,20 @@ public sealed class WauHandFlight : MonoBehaviour
         Quaternion handRotation = trackingSpace.rotation * grip.Rotation;
         if (assemblyGrip == grip && preparation != null)
         {
-            if (grip.Tracked && grip.Pinched)
+            if (pointer != null) pointer.enabled = false;
+            if (grip.Tracked)
             {
+                // Sample the release frame too. A quick move into or out of the
+                // outline should use the visible pose rather than the previous frame.
+                bool wasReady = preparation.ReadyToFit;
                 preparation.MoveHeld(new Ray(pinch, trackingSpace.TransformDirection(grip.PointDirection)), handRotation);
-                if (pointer != null) pointer.enabled = false;
+                if (controllerMode && !wasReady && preparation.ReadyToFit && Time.unscaledTime >= nextAlignmentPulse)
+                {
+                    (grip == left ? simulationLeft : simulationRight).SendHapticImpulse(.25f, .045f);
+                    nextAlignmentPulse = Time.unscaledTime + .25f;
+                }
             }
-            else
+            if (!grip.Tracked || !grip.Pinched)
             {
                 preparation.Release(grip.Tracked);
                 assemblyGrip = null;
@@ -478,6 +520,7 @@ public sealed class WauHandFlight : MonoBehaviour
             if (!kite.LaunchFromHand(lineAnchor, targets.transform.position)) return false;
 
             activeGrip = grip;
+            HideAimRays();
             CaptureGripReference(grip);
             flightOffset = Vector3.zero;
             awaitingKite = false;

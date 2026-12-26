@@ -34,6 +34,9 @@ namespace CulturalRoaming
         readonly List<GameObject> streetBulbs = new List<GameObject>();
         readonly List<Light> interiorLights = new List<Light>();
 
+        float appliedChineseNight = -1f;
+        bool? appliedLampState;
+
         public float CurrentHour => currentHour;
 
         void Start() { module = FindObjectOfType<CulturalRoamingModule>(); hud=FindObjectOfType<CulturalRoamingHud>(); }
@@ -65,6 +68,8 @@ namespace CulturalRoaming
                 RenderSettings.skybox = runtimeSkybox;
             }
             RenderSettings.sun = sun;
+            appliedChineseNight = -1f;
+            appliedLampState = null;
             BuildNightLighting();
             Apply();
         }
@@ -251,7 +256,7 @@ namespace CulturalRoaming
             if (runtimeSkybox) runtimeSkybox.SetFloat("_Exposure", Mathf.Lerp(.12f, 1.3f, daylight));
             float moonAngle = (currentHour - 18f) * Mathf.PI / 12f;
             moonDirection = new Vector3(Mathf.Cos(moonAngle), Mathf.Sin(moonAngle), .25f).normalized;
-            if (moon) moon.SetActive(night > .08f);
+            if (moon && moon.activeSelf != (night > .08f)) moon.SetActive(night > .08f);
             if (moonLight)
             {
                 moonLight.intensity = (module&&module.InChinese?.5f:.18f) * night;
@@ -264,8 +269,16 @@ namespace CulturalRoaming
                 moonLight.transform.rotation = Quaternion.LookRotation(-moonDirection, Vector3.up);
             }
             float chineseNight=module&&module.InChinese?1-Mathf.SmoothStep(0,1,daylight):0;
-            for(int i=0;i<chineseLights.Count;i++)if(chineseLights[i])chineseLights[i].intensity=chineseLightIntensities[i]*chineseNight;
+            // Lantern brightness changes during twilight. Street and room lights are binary.
+            if (appliedChineseNight != chineseNight)
+            {
+                appliedChineseNight = chineseNight;
+                for (int i=0; i<chineseLights.Count; i++)
+                    if (chineseLights[i]) chineseLights[i].intensity = chineseLightIntensities[i] * chineseNight;
+            }
             bool lightsOn = currentHour >= 18f || currentHour < 6f;
+            if (appliedLampState == lightsOn) return;
+            appliedLampState = lightsOn;
             foreach (var light in streetLights) if (light) light.intensity = lightsOn ? 3f : 0f;
             foreach (var light in interiorLights) if (light) light.enabled = lightsOn;
             foreach (var glow in streetBulbs) if (glow) glow.SetActive(lightsOn);

@@ -70,7 +70,7 @@ namespace CulturalRoaming
                 $"KAPAK  {Progress(score.throws, 5)} · {score.throws}/5 throws · {score.hits}/5 hits · {score.kapak:0.#}/25 pts\n" +
                 $"Flying targets {score.flyingHits} · Pop-up targets {score.popUpHits}\n" +
                 $"PRAYER  {Progress(score.prayers, 5)} · {score.prayers}/5 · {score.prayer:0.#}/26 pts\n" +
-                $"QURAN  {Progress(score.pages, 18)} · {score.pages}/18 pages · {score.quran:0.#}/9 pts\n" +
+                $"QURAN  {Progress(score.pages, score.availableTurns)} · {score.pages}/{score.availableTurns} turns · {score.quran:0.#}/{QuranReadingProgress.MaximumBonus:0.#} pts\n" +
                 $"STARTING POINTS  +10  |  INACTIVITY  -{score.inactivity:0.#} pts";
             detailsText.enableAutoSizing = true; detailsText.fontSizeMin = 16; detailsText.fontSizeMax = 20;
             var rows = new System.Text.StringBuilder();

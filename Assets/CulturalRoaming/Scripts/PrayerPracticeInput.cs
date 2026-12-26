@@ -9,7 +9,24 @@ namespace CulturalRoaming
     // Reading the player's pose never changes the XR origin or tracked transforms.
     internal sealed class PrayerPracticeInput
     {
-        bool lastPrimary, lastSecondary;
+        bool lastPrimary, lastSecondary, lastBothTriggers;
+
+        // A squeeze must start inside the zone. Holding it while walking in or cancelling
+        // must not start another practice on the following frame.
+        public bool ReadDevotionStart(out bool cancel)
+        {
+            Read(out bool confirm, out cancel, includeSimulatedControllers: true);
+            bool held = BothTriggersHeld;
+            bool pressed = held && !lastBothTriggers;
+            lastBothTriggers = held;
+            return !cancel && (confirm || pressed);
+        }
+
+        public static bool BothTriggersHeld => TriggerHeld(XRController.leftHand) && TriggerHeld(XRController.rightHand);
+
+        static bool TriggerHeld(XRController hand) => hand != null &&
+            (hand.TryGetChildControl<AxisControl>("trigger")?.ReadValue() >= .45f ||
+             hand.TryGetChildControl<ButtonControl>("triggerPressed")?.isPressed == true);
 
         public void Read(out bool confirm, out bool cancel, bool includeSimulatedControllers = false)
         {
@@ -31,13 +48,6 @@ namespace CulturalRoaming
             cancel |= Keyboard.current.escapeKey.wasPressedThisFrame;
         }
 
-        public static bool TryHands(out Vector3 left, out Vector3 right)
-        {
-            bool hasLeft = TryPosition(XRController.leftHand, XRNode.LeftHand, out left);
-            bool hasRight = TryPosition(XRController.rightHand, XRNode.RightHand, out right);
-            return hasLeft && hasRight;
-        }
-
         static bool TryPosition(XRController controller, XRNode node, out Vector3 position)
         {
             if (controller != null && controller.isTracked.isPressed &&
@@ -51,12 +61,11 @@ namespace CulturalRoaming
                 device.TryGetFeatureValue(UnityEngine.XR.CommonUsages.isTracked, out bool tracked) && tracked;
         }
 
-        public static bool TryWorldHands(CulturalRoamingModule module, out Vector3 left, out Vector3 right)
+        public static bool TryWorldHand(CulturalRoamingModule module, bool isLeft, out Vector3 hand)
         {
-            if (!TryHands(out left, out right)) return false;
-            var space = module.origin.CameraFloorOffsetObject.transform;
-            left = space.TransformPoint(left);
-            right = space.TransformPoint(right);
+            var input = isLeft ? XRController.leftHand : XRController.rightHand;
+            if (!TryPosition(input, isLeft ? XRNode.LeftHand : XRNode.RightHand, out hand)) return false;
+            hand = module.origin.CameraFloorOffsetObject.transform.TransformPoint(hand);
             return true;
         }
 

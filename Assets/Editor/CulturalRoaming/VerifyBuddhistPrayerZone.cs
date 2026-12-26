@@ -340,12 +340,12 @@ static class VerifyBuddhistPrayerZone
         for (int bow = 0; bow < 3; bow++)
         {
             Sample(18, lostHand: true);
-            Sample(8, leftTrigger: true, rightTrigger: true, matchGuide:true, comfortableGrip:true);
+            Sample(8, matchGuide:true, comfortableGrip:true);
             Check(practice.CurrentStage == "合十", "Hand tracking loss accumulated time.");
             Check(IsAligned("left") && IsAligned("right"), "Guide did not recognize slightly offset palms.");
             Sample(2,matchGuide:true,comfortableGrip:true,lateralOffset:.30f);
             Check(practice.CurrentStage=="合十","Brief guide miss completed the join.");
-            Sample(6, leftTrigger: true, rightTrigger: true, matchGuide:true, comfortableGrip:true);
+            Sample(6, matchGuide:true, comfortableGrip:true);
             Check(practice.CurrentStage == "鞠躬" && Visible(), "Relaxed controller angles or a brief tracked jitter prevented joining.");
             Sample(20, angle: 36, pressA: true);
             CheckPose(true);
@@ -358,9 +358,10 @@ static class VerifyBuddhistPrayerZone
             Sample(20, lostHand: true);
             Check(practice.CompletedBows == bow, "Lost hand counted as rising.");
             Sample(17);
-            Check(practice.CompletedBows == bow + 1 && !Visible(), "Rise failed to finish bow.");
+            Check(practice.CompletedBows == bow + 1, "Rise failed to finish bow.");
+            Check(Visible() == (bow < 2), "Guide must persist until the last rise and then disappear.");
             animate.Invoke(visuals, new object[] { .2f });
-            CheckPose(false);
+            CheckPose(bow < 2);
         }
     }
 

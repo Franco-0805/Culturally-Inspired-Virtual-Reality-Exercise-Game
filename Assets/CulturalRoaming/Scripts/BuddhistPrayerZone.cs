@@ -31,7 +31,7 @@ namespace CulturalRoaming
         }
         void Update()
         {
-            input.Read(out bool confirm, out _);
+            bool confirm = input.ReadDevotionStart(out _);
             if (!module || !module.ChineseTasksActive || !module.origin || !module.origin.Camera)
             {
                 ResetVisit();

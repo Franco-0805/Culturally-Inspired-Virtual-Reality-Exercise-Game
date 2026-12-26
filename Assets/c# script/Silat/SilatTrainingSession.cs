@@ -25,6 +25,8 @@ namespace Silat
         public bool IsRunning => CurrentStage == Stage.Demonstration || CurrentStage == Stage.Countdown || CurrentStage == Stage.Calibrating || CurrentStage == Stage.Following;
         public bool Available => routine && routine.animation && station && station.coach;
         float countdown;
+        string progressText, demonstrationTitle, demonstrationInstruction;
+        int progressPercent;
         float playerHeight=1.65f, armScale=1f, heightScale=1f, coachArmLength=.65f;
         float heightSum,spanSum; int heightSamples,spanSamples;
         bool measuredSpan;
@@ -114,8 +116,35 @@ namespace Silat
         }
         void PlayRoutine()
         {
+            // A new segment can reuse the same clip with a different sequence number.
+            progressText = null;
+            progressPercent = -1;
             station.coach.PlayRoutine(ActiveRoutine);
             station.coach.Paused = !focused;
+        }
+
+        void ShowProgressLabel(float progress, string trackingWarning)
+        {
+            // Write only the final visible string, even during a tracking dropout.
+            if (trackingWarning == null)
+            {
+                if (CurrentStage == Stage.Following && practiceRoutines != null && practiceRoutines.Length > 0)
+                {
+                    if (progressText == null)
+                        progressText = $"FOLLOW ALONG  /  {practiceIndex+1} OF {practiceRoutines.Length}  /  {ActiveRoutine.displayName}";
+                }
+                else
+                {
+                    int percent = Mathf.FloorToInt(progress * 100f + .5f);
+                    if (percent != progressPercent || progressText == null)
+                    {
+                        progressPercent = percent;
+                        progressText = $"{(CurrentStage == Stage.Demonstration ? "DEMONSTRATION" : "FOLLOW ALONG")}  /  {percent}%";
+                    }
+                }
+            }
+            string text = trackingWarning ?? progressText;
+            if (station.progressLabel.text != text) station.progressLabel.text = text;
         }
         void Update()
         {
@@ -148,12 +177,24 @@ namespace Silat
                 PlayRoutine();
             }
             var cue = ActiveRoutine.At(station.coach.ClipTime);
-            station.title.text = CurrentStage == Stage.Demonstration ? "WATCH YOUR COACH" : cue.title;
-            station.instruction.text = CurrentStage == Stage.Demonstration ? cue.title + "  /  Watch first. Your turn follows." : cue.instruction;
-            station.progressFill.rectTransform.anchorMax = new Vector2(station.coach.Progress, 1);
-            station.progressLabel.text = $"{(CurrentStage == Stage.Demonstration ? "DEMONSTRATION" : "FOLLOW ALONG")}  /  {station.coach.Progress * 100:0}%";
-            if(CurrentStage==Stage.Following && practiceRoutines!=null && practiceRoutines.Length>0)
-                station.progressLabel.text=$"FOLLOW ALONG  /  {practiceIndex+1} OF {practiceRoutines.Length}  /  {ActiveRoutine.displayName}";
+            float progress = station.coach.Progress;
+            station.progressFill.rectTransform.anchorMax = new Vector2(progress, 1);
+            if (CurrentStage == Stage.Demonstration)
+            {
+                if (demonstrationInstruction == null || demonstrationTitle != cue.title)
+                {
+                    demonstrationTitle = cue.title;
+                    demonstrationInstruction = cue.title + "  /  Watch first. Your turn follows.";
+                }
+                station.title.text = "WATCH YOUR COACH";
+                station.instruction.text = demonstrationInstruction;
+                ShowProgressLabel(progress, null);
+            }
+            else
+            {
+                station.title.text = cue.title;
+                station.instruction.text = cue.instruction;
+            }
             if (!station.coach.HasFinished) return;
             if (CurrentStage == Stage.Demonstration)
             {
@@ -249,18 +290,22 @@ namespace Silat
                 previousSampleTime = 0;
                 HideTargets();
             }
-            bool tracking = TrackingValid();
+            bool headTracked = HeadTracked();
             SilatHandSample left = station.BareHand(true), right = station.BareHand(false);
-            bool jointsAvailable = !bareHands || (left.HasFingers && right.HasFingers);
-            bool canScore = tracking && jointsAvailable;
+            // Give each hand its own correction, while only scoring complete pairs.
+            bool leftTracked = headTracked && station.HandTracked(true) && (!bareHands || left.HasFingers);
+            bool rightTracked = headTracked && station.HandTracked(false) && (!bareHands || right.HasFingers);
+            bool canScore = leftTracked && rightTracked;
             bool leftMatch = Place(station.leftTarget, coachRightHand,
-                station.LeftHandPosition, left, bareHands, canScore, leftGuide != null);
+                station.LeftHandPosition, left, bareHands, leftTracked, leftGuide != null);
             bool rightMatch = Place(station.rightTarget, coachLeftHand,
-                station.RightHandPosition, right, bareHands, canScore, rightGuide != null);
-            ShowGuidanceHands(canScore);
-            if (!canScore) station.progressLabel.text = bareHands
-                ? "TRACKING LOST / Show both hands and fingers"
-                : "TRACKING LOST / Bring both hands into view";
+                station.RightHandPosition, right, bareHands, rightTracked, rightGuide != null);
+            ShowGuidanceHands(leftTracked, rightTracked);
+            string warning = canScore ? null : !headTracked ? "TRACKING LOST  /  Headset" :
+                leftTracked ? "NO SCORE  /  Show your right hand" :
+                rightTracked ? "NO SCORE  /  Show your left hand" :
+                bareHands ? "NO SCORE  /  Show both hands and fingers" : "NO SCORE  /  Bring both hands into view";
+            ShowProgressLabel(station.coach.Progress, warning);
             SamplePerformance(canScore, bareHands, leftMatch, rightMatch);
         }
 
@@ -282,7 +327,7 @@ namespace Silat
             }
         }
 
-        void ShowGuidanceHands(bool tracked)
+        void ShowGuidanceHands(bool leftTracked, bool rightTracked)
         {
             if (leftGuide == null && rightGuide == null) return;
             station.HideControllerCursors(true);
@@ -291,23 +336,23 @@ namespace Silat
             var practiceFrame = Matrix4x4.TRS(anchor, facing, new Vector3(-armScale, heightScale, armScale));
             Matrix4x4 mirror = practiceFrame * coachFrame.inverse;
             Matrix4x4 normal = mirror.inverse.transpose;
-            leftGuide?.Show(mirror, normal, station.leftTarget.transform.position, station.leftTarget.GuidanceTint(tracked));
-            rightGuide?.Show(mirror, normal, station.rightTarget.transform.position, station.rightTarget.GuidanceTint(tracked));
+            leftGuide?.Show(mirror, normal, station.leftTarget.transform.position, station.leftTarget.GuidanceTint(leftTracked));
+            rightGuide?.Show(mirror, normal, station.rightTarget.transform.position, station.rightTarget.GuidanceTint(rightTracked));
             leftEdgeCue?.Update(station.leftTarget.transform.position);
             rightEdgeCue?.Update(station.rightTarget.transform.position);
         }
-        bool TrackingValid()
+        bool HeadTracked()
         {
             if(station.DesktopPreview)return true;
             var headDevice=UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.Head);
             bool headTracked=headDevice.TryGetFeatureValue(UnityEngine.XR.CommonUsages.isTracked,out bool value)&&value;
             var inputHead=UnityEngine.InputSystem.InputSystem.GetDevice<UnityEngine.InputSystem.XR.XRHMD>();
             headTracked=headTracked||(inputHead!=null&&inputHead.isTracked.isPressed);
-            return headTracked && station.HandTracked(true) && station.HandTracked(false);
+            return headTracked;
         }
         void CollectCalibration()
         {
-            if(!TrackingValid())return;
+            if(!HeadTracked() || !station.HandTracked(true) || !station.HandTracked(false))return;
             var origin=station.head.GetComponentInParent<XROrigin>();
             if(origin){float h=station.head.position.y-origin.transform.position.y;if(h>=1.05f&&h<=2.2f){heightSum+=h;heightSamples++;}}
             bool bareHands = station.UsesBareHands;

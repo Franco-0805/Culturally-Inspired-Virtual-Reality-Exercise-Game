@@ -53,10 +53,11 @@ internal sealed class WauAssemblyModel
         }
 
         Tube(Pieces[0], "Tapered bamboo backbone", FramePath(new Vector2(0, -.459f), new Vector2(0, .459f)), .013f, bamboo);
+        // The jig has 49.5 mm of clearance to the mat, including tube radii.
         Tube(Pieces[1], "Bowed bamboo cross spar",
-            new[] { new Vector3(-.57f, .085f, .015f), new Vector3(-.34f, .115f, .038f), new Vector3(0, .133f, .060f),
-                new Vector3(.34f, .115f, .038f), new Vector3(.57f, .085f, .015f) }, .009f, bamboo);
-        Lash(Pieces[1], new Vector3(0, .133f, .037f));
+            new[] { new Vector3(-.57f, .085f, .015f), new Vector3(-.34f, .115f, .031f), new Vector3(0, .133f, .040f),
+                new Vector3(.34f, .115f, .031f), new Vector3(.57f, .085f, .015f) }, .009f, bamboo);
+        Lash(Pieces[1], new Vector3(0, .133f, .030f));
         WingFrame(Pieces[2], -1);
         WingFrame(Pieces[3], 1);
         Tube(Pieces[4], "Bamboo tail outline", SmoothOutline(Tail, 1, .021f), .008f, bamboo);
@@ -69,8 +70,8 @@ internal sealed class WauAssemblyModel
         PaperPanel(Pieces[7], Tail, 1, new Vector2(0, -.363f), false);
         var bow = new[]
         {
-            new Vector3(-.215f,.413f,.035f),new Vector3(-.11f,.392f,.068f), new Vector3(0,.380f,.088f),
-            new Vector3(.11f,.392f,.068f),new Vector3(.215f,.413f,.035f)
+            new Vector3(-.215f,.413f,.035f),new Vector3(-.11f,.392f,.038f), new Vector3(0,.380f,.041f),
+            new Vector3(.11f,.392f,.038f),new Vector3(.215f,.413f,.035f)
         };
         Tube(Pieces[8], "Bamboo busul bow", bow, .008f, bamboo);
         Panel(Pieces[8], "Humming ribbon", new[]
@@ -78,7 +79,7 @@ internal sealed class WauAssemblyModel
             new Vector3(-.213f,.415f,.034f), new Vector3(.213f,.415f,.034f),
             new Vector3(.213f,.443f,.033f), new Vector3(-.213f,.443f,.033f)
         }, new Vector3(0,.429f,.034f), red);
-        Lash(Pieces[8], new Vector3(0,.39f,.06f));
+        Lash(Pieces[8], new Vector3(0,.39f,.030f));
         for (int i = -2; i <= 2; i++)
         {
             float x = i * .011f;

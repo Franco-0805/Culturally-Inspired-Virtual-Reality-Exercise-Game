@@ -11,8 +11,14 @@ namespace CulturalRoaming
         XRGrabInteractable sword;
         const float Clearance = .045f;
         Vector3 grip, heel, tip;
-        Pose safePose, previousTarget;
-        bool hasSafePose, hasTarget, touching;
+        Pose safePose;
+        bool hasSafePose;
+        // At 120 Hz a deliberate 0.35 m/s swing travels less than 3 mm per frame.
+        // Measure the net motion of the blade over several dynamic samples instead.
+        const float MinimumTravel = .008f;
+        const double SampleWindow = .08;
+        readonly (Pose pose, double time)[] samples = new (Pose, double)[10];
+        int nextSample, sampleCount;
 
         public void Initialize(ArenaDuel arena, XRGrabInteractable grab, Renderer blade)
         {
@@ -34,7 +40,8 @@ namespace CulturalRoaming
 
         public override void OnGrab(XRGrabInteractable grabInteractable)
         {
-            hasSafePose = hasTarget = touching = false;
+            hasSafePose = false;
+            sampleCount = 0;
         }
 
         public override void Process(XRGrabInteractable grabInteractable, XRInteractionUpdateOrder.UpdatePhase updatePhase,
@@ -42,7 +49,8 @@ namespace CulturalRoaming
         {
             if (!duel || !sword.isSelected || !duel.BlocksHeldSword)
             {
-                hasSafePose = hasTarget = touching = false;
+                hasSafePose = false;
+                sampleCount = 0;
                 return;
             }
 
@@ -61,12 +69,34 @@ namespace CulturalRoaming
 
             // Only the dynamic pass emits effects or damage. The before-render pass still clamps the pose.
             if (updatePhase != XRInteractionUpdateOrder.UpdatePhase.Dynamic) return;
-            float travel = hasTarget ? BladeTravel(previousTarget, desired, scale) : 0f;
-            previousTarget = desired;
-            hasTarget = true;
-            if (blocked && !touching && travel >= .008f)
-                duel.HeldBladeContact(hit, travel / Mathf.Max(Time.deltaTime, .001f), sword.interactorsSelecting[0]);
-            touching = blocked;
+            float speed = SampleContactSpeed(desired, scale, blocked, Time.timeAsDouble);
+            if (speed > 0f) duel.HeldBladeContact(hit, speed, sword.interactorsSelecting[0]);
+        }
+
+        float SampleContactSpeed(Pose desired, Vector3 scale, bool blocked, double now)
+        {
+            if (!blocked)
+            {
+                samples[nextSample] = (desired, now);
+                nextSample = (nextSample + 1) % samples.Length;
+                sampleCount = Mathf.Min(sampleCount + 1, samples.Length);
+                return 0f;
+            }
+
+            // Consume the free swing once. Holding the sword against the guardian
+            // cannot charge another hit, and tiny alternating jitters do not add up.
+            int count = sampleCount;
+            sampleCount = 0;
+            for (int i = 1; i <= count; i++)
+            {
+                var sample = samples[(nextSample + samples.Length - i) % samples.Length];
+                double elapsed = now - sample.time;
+                if (elapsed > SampleWindow) break;
+                if (elapsed <= 0) continue;
+                float travel = BladeTravel(sample.pose, desired, scale);
+                if (travel >= MinimumTravel) return travel / (float)elapsed;
+            }
+            return 0f;
         }
 
         void ContactSweep(CapsuleCollider collider, Pose from, Pose to, Vector3 scale,

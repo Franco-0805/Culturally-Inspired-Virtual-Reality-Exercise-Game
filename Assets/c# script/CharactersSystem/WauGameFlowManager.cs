@@ -50,6 +50,7 @@ public class WauGameFlowManager : MonoBehaviour
     public void EnableRoundGuidance()
     {
         roundGuidance = true;
+        if (dialogPanel) dialogPanel.SetActive(false);
     }
 
     public void GuidePlayer(Transform player, bool entered, bool flying, bool roundComplete)
@@ -142,36 +143,47 @@ public class WauGameFlowManager : MonoBehaviour
 
         // 📡 【核心控制机制】立刻隔空去读取当前哪个节日被 Admin 激活了
         FetchActiveTextFromAdmin();
-        if (roundGuidance)
-        {
-            if (dialogPanel != null) dialogPanel.SetActive(false);
-            return;
-        }
-
-        if (historianAgent != null && historianTargetPos != null)
-        {
-            historianAgent.SetDestination(historianTargetPos.position);
-        }
-
-        if (historianAnimator != null)
-        {
-            historianAnimator.SetBool("IsWalking", true);
-        }
 
         if (dialogPanel != null)
         {
             dialogPanel.SetActive(false);
+        }
+
+        if (!roundGuidance)
+        {
+            if (historianAgent != null && historianTargetPos != null && historianAgent.isOnNavMesh)
+            {
+                historianAgent.SetDestination(historianTargetPos.position);
+            }
+
+            if (historianAnimator != null)
+            {
+                historianAnimator.SetBool("IsWalking", true);
+            }
+        }
+        else if (historianAnimator != null)
+        {
+            historianAnimator.SetBool("IsWalking", false);
         }
     }
 
     // 📡 【终极稳健两步拉取】
     private void FetchActiveTextFromAdmin()
     {
-        var settings=FYP2.LocalData.LocalGameDatabase.Config("global_settings");
-        string id=(string)settings["current_active_festival"]??"wau_introduction";
-        var content=FYP2.LocalData.LocalGameDatabase.Config(id);
-        cloudEnglishText=(string)content["active_EN"]??"Welcome to Wau Flying.";
-        cloudMalayText=(string)content["active_MY"]??"Selamat datang.";
+        try
+        {
+            var settings = LocalGameDatabase.Config("global_settings");
+            string id = (string)settings["current_active_festival"] ?? "wau_introduction";
+            var content = LocalGameDatabase.Config(id);
+            cloudEnglishText = (string)content["active_EN"] ?? "Wau Bulan is a traditional Malaysian crescent-moon kite from Kelantan, crafted from bamboo, vibrant paper motifs, and a humming bow.";
+            cloudMalayText = (string)content["active_MY"] ?? "Wau Bulan ialah layang-layang tradisional Malaysia dari Kelantan, diperbuat daripada buluh, corak kertas berwarna-warni, dan busur berdengung.";
+        }
+        catch (System.Exception)
+        {
+            cloudEnglishText = "Wau Bulan is a traditional Malaysian crescent-moon kite from Kelantan, crafted from bamboo, vibrant paper motifs, and a humming bow.";
+            cloudMalayText = "Wau Bulan ialah layang-layang tradisional Malaysia dari Kelantan, diperbuat daripada buluh, corak kertas berwarna-warni, dan busur berdengung.";
+        }
+
         RefreshDialogueText();
     }
 
@@ -185,8 +197,12 @@ public class WauGameFlowManager : MonoBehaviour
 
     void Update()
     {
-        if (roundGuidance) return;
-        if (!hasArrived && historianAgent != null && !historianAgent.pathPending)
+        if (roundGuidance)
+        {
+            return;
+        }
+
+        if (!hasArrived && historianAgent != null && historianAgent.isOnNavMesh && !historianAgent.pathPending)
         {
             if (historianAgent.remainingDistance <= historianAgent.stoppingDistance)
             {

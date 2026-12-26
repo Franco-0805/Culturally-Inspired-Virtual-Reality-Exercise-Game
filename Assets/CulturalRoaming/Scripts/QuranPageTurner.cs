@@ -9,6 +9,7 @@ public sealed class QuranPageTurner : MonoBehaviour
     [SerializeField] Transform[] pages;
     [SerializeField] float turnDuration = 0.72f;
 
+    public int TurnCount => pages?.Length ?? 0;
     int nextPage;
     bool busy;
     Vector3[] restingPositions;
@@ -77,6 +78,8 @@ public sealed class QuranPageTurner : MonoBehaviour
         busy = true;
         var page = pages[index];
         var start = page.localRotation;
+        var end = reverse ? restingRotations[index]
+            : restingRotations[index] * Quaternion.AngleAxis(180f, Vector3.up);
         var startPosition = page.position;
         var targetPosition = reverse ? restingPositions[index]
             : new Vector3(restingPositions[index].x,
@@ -88,11 +91,12 @@ public sealed class QuranPageTurner : MonoBehaviour
             t += Time.deltaTime;
             var u = Mathf.Clamp01(t / turnDuration);
             var eased = u * u * (3f - 2f * u);
-            page.localRotation = start * Quaternion.Euler(0, (reverse ? -180f : 180f) * eased, 0);
+            // The imported leaf's local Y axis runs along the spine. Lift the left edge over it.
+            page.localRotation = start * Quaternion.AngleAxis((reverse ? -180f : 180f) * eased, Vector3.up);
             page.position = Vector3.Lerp(startPosition, targetPosition, eased);
             yield return null;
         }
-        page.localRotation = start * Quaternion.Euler(0, reverse ? -180f : 180f, 0);
+        page.localRotation = end;
         page.position = targetPosition;
         busy = false;
         PageTurned?.Invoke(index, !reverse);

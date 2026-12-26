@@ -13,7 +13,6 @@ public static class InstallOpenQuran
     const string Result = "Library/CulturalRoaming/install-open-quran.txt";
     const string ModelPath = "Assets/CulturalRoaming/Imported/InteractiveQuran/OpenQuran.fbx";
     const string MaterialFolder = "Assets/CulturalRoaming/Imported/InteractiveQuran/Materials";
-    const int PageCount = 18;
     static InstallOpenQuran() { EditorApplication.update += Run; }
     static void Run()
     {
@@ -68,15 +67,27 @@ public static class InstallOpenQuran
                 "Material_3_baseColor.jpeg", "Material_4_baseColor.jpeg", "Material_5_baseColor.jpeg" };
             var pageMats = textures.Select((file, i) => MakeMaterial("Quran Page " + (i+1).ToString("00"), Color.white,
                 "Assets/surah_al_yasin/textures/" + file)).ToArray();
+            // The scans run from page 402 back to 397. The leaf's front and back use opposite U axes.
+            for (int i = 0; i < pageMats.Length; i++)
+            {
+                float height = i == 5 ? 2f : 1f;
+                pageMats[i].mainTextureScale = new Vector2(i % 2 == 0 ? -1f : 1f, -height);
+                pageMats[i].mainTextureOffset = new Vector2(i % 2 == 0 ? 1f : 0f, height);
+            }
             foreach (var renderer in renderers)
             {
                 string name = renderer.name;
                 if (name.StartsWith("Turning Page "))
                 {
                     int number = int.Parse(name.Substring("Turning Page ".Length));
-                    renderer.sharedMaterials = new[] { pageMats[(number-1)%pageMats.Length], pageMats[number%pageMats.Length] };
+                    renderer.enabled = number <= 3;
+                    if (number <= 3)
+                    {
+                        int front = 6 - 2 * number;
+                        renderer.sharedMaterials = new[] { pageMats[front], front > 0 ? pageMats[front - 1] : paper };
+                    }
                 }
-                else if (name == "Facing Left Page") renderer.sharedMaterials = new[] { pageMats[1], paper };
+                else if (name == "Facing Left Page") renderer.sharedMaterials = new[] { pageMats[5], paper };
                 else if (name.Contains("Cover Inlay")) renderer.sharedMaterial = cover;
                 else if (name.Contains("Gold") || name.Contains("Gilt")) renderer.sharedMaterial = gold;
                 else if (name.Contains("Page")) renderer.sharedMaterial = paper;
@@ -90,18 +101,7 @@ public static class InstallOpenQuran
             var importedPages = model.GetComponentsInChildren<Transform>(true).Where(t => t.name.StartsWith("Turning Page "))
                 .OrderBy(t => t.name).ToArray();
             if (importedPages.Length != 6) throw new Exception("Expected six imported turning pages, found " + importedPages.Length);
-            for (int i = importedPages.Length; i < PageCount; i++)
-            {
-                var copy = UnityEngine.Object.Instantiate(importedPages[0].gameObject, importedPages[0].parent);
-                Undo.RegisterCreatedObjectUndo(copy, "Add more Quran pages");
-                copy.name = "Turning Page " + (i + 1).ToString("00");
-                copy.GetComponent<MeshRenderer>().sharedMaterials = new[]
-                {
-                    pageMats[i % pageMats.Length], pageMats[(i + 1) % pageMats.Length]
-                };
-            }
-            var pages = model.GetComponentsInChildren<Transform>(true).Where(t => t.name.StartsWith("Turning Page "))
-                .OrderBy(t => t.name).ToArray();
+            var pages = importedPages.Take(3).ToArray();
             var rightBlock = renderers.First(r => r.name == "Right Page Block");
             float sheetThickness = Measure(new[] { pages[0].GetComponent<MeshRenderer>() }).size.y;
             float spacing = Mathf.Max(sheetThickness * 1.15f, .00125f);
@@ -124,7 +124,7 @@ public static class InstallOpenQuran
             var endPageBounds = Measure(new[] { firstRenderer });
             firstPage.localRotation = startRotation;
             var controller = Undo.AddComponent<QuranPageTurner>(target.gameObject);
-            controller.Configure(model.transform, pages, pages.Length, 0f, 0f);
+            controller.Configure(model.transform, pages.Take(2).ToArray(), 2, 0f, 0f);
 
             float zoneY = bounds.max.y + .025f;
             CreateZone(target, controller, "Turn Next", true,
@@ -137,7 +137,7 @@ public static class InstallOpenQuran
             AssetDatabase.SaveAssets();
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
-            File.WriteAllText(Result, $"SUCCESS\nOriginal cover: {oldBounds}\nBefore parent: {beforeParentBounds}\nOpen book: {bounds}\nScale: {scale:F3}\nTarget scale: {target.lossyScale}\nModel local scale: {model.transform.localScale}\nFirst page pivot: {firstPage.position} local rotation: {startRotation.eulerAngles}\nFirst page at 0: {startPageBounds}\nFirst page at 90: {midPageBounds}\nFirst page at 180: {endPageBounds}\nTurning pages: {pages.Length}\nInteraction zones: {zoneCount}\n");
+            File.WriteAllText(Result, $"SUCCESS\nOriginal cover: {oldBounds}\nBefore parent: {beforeParentBounds}\nOpen book: {bounds}\nScale: {scale:F3}\nTarget scale: {target.lossyScale}\nModel local scale: {model.transform.localScale}\nFirst page pivot: {firstPage.position} local rotation: {startRotation.eulerAngles}\nFirst page at 0: {startPageBounds}\nFirst page at 90: {midPageBounds}\nFirst page at 180: {endPageBounds}\nTurning pages: {controller.TurnCount}\nInteraction zones: {zoneCount}\n");
         }
         catch (Exception ex) { File.WriteAllText(Result, ex.ToString()); Debug.LogException(ex); }
     }

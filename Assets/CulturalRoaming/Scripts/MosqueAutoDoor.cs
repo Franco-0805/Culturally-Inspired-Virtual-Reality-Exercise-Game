@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using CulturalRoaming;
 using UnityEngine;
 
@@ -33,6 +34,8 @@ public sealed class MosqueAutoDoor : MonoBehaviour
     Vector3 previousHeadPosition;
     bool hasPreviousHeadPosition;
     Collider[] mosqueColliders;
+    HashSet<Collider> mosqueSet;
+    Bounds contactRegion;
     SphereCollider headProbe;
     readonly RaycastHit[] headHits = new RaycastHit[64];
 
@@ -44,6 +47,13 @@ public sealed class MosqueAutoDoor : MonoBehaviour
         secondPanel = secondHinge ? secondHinge.GetComponentInChildren<Renderer>() : null;
         module = FindObjectOfType<CulturalRoamingModule>();
         mosqueColliders = GetComponentsInChildren<Collider>(true);
+        mosqueSet = new HashSet<Collider>(mosqueColliders);
+        // This building is stationary. Include the full door swing and a 2 m
+        // swept-head segment so entering the region cannot skip a collision.
+        contactRegion = new Bounds(transform.position, Vector3.zero);
+        foreach (var c in mosqueColliders)
+            if (c.enabled && !c.isTrigger) contactRegion.Encapsulate(c.bounds);
+        contactRegion.Expand(2f * (2f + HeadRadius + 1f));
         var probe = new GameObject("Mosque Head Probe (Runtime)");
         probe.layer = 2; // Ignore Raycast
         probe.transform.position = Vector3.down * 1000f;
@@ -68,6 +78,12 @@ public sealed class MosqueAutoDoor : MonoBehaviour
         }
 
         Vector3 current = playerCamera.transform.position;
+        if (!contactRegion.Contains(current))
+        {
+            previousHeadPosition = current;
+            hasPreviousHeadPosition = true;
+            return;
+        }
         if (ResolveHeadOverlap(ref current))
         {
             previousHeadPosition = current;
@@ -115,7 +131,7 @@ public sealed class MosqueAutoDoor : MonoBehaviour
             float greatestDistance = 0f;
             foreach (var collider in mosqueColliders)
             {
-                if (!IsMosqueCollider(collider)) continue;
+                if (!collider || !collider.enabled || collider.isTrigger) continue;
                 var near = collider.bounds;
                 near.Expand(HeadRadius * 2f + .04f);
                 if (!near.Contains(current)) continue;
@@ -136,10 +152,7 @@ public sealed class MosqueAutoDoor : MonoBehaviour
 
     bool IsMosqueCollider(Collider candidate)
     {
-        if (!candidate || !candidate.enabled || candidate.isTrigger || mosqueColliders == null) return false;
-        foreach (var collider in mosqueColliders)
-            if (collider == candidate) return true;
-        return false;
+        return candidate && candidate.enabled && !candidate.isTrigger && mosqueSet.Contains(candidate);
     }
 
     void FindHands()
@@ -188,10 +201,15 @@ public sealed class MosqueAutoDoor : MonoBehaviour
         }
 
         float step = speedDegreesPerSecond * Time.deltaTime;
-        firstHinge.localRotation = Quaternion.RotateTowards(firstHinge.localRotation,
-            firstClosed * Quaternion.Euler(0f, isOpen ? firstOpenAngle : 0f, 0f), step);
-        secondHinge.localRotation = Quaternion.RotateTowards(secondHinge.localRotation,
-            secondClosed * Quaternion.Euler(0f, isOpen ? secondOpenAngle : 0f, 0f), step);
+        TurnHinge(firstHinge, firstClosed, firstOpenAngle, step);
+        TurnHinge(secondHinge, secondClosed, secondOpenAngle, step);
+    }
+
+    void TurnHinge(Transform hinge, Quaternion closed, float angle, float step)
+    {
+        var goal = isOpen ? closed * Quaternion.Euler(0f, angle, 0f) : closed;
+        var current = hinge.localRotation;
+        if (current != goal) hinge.localRotation = Quaternion.RotateTowards(current, goal, step);
     }
 
     bool IsApproachingExit(Vector3 head)

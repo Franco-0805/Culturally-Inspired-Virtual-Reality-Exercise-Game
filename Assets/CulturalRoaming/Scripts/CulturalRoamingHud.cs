@@ -41,7 +41,10 @@ namespace CulturalRoaming
         XRDeviceSimulator simulator;
         IslandDayNightCycle dayNight;
         Vector3 previousPosition;
-        bool wasRunning, layoutInitialized, chineseLayout;
+        bool wasRunning, layoutInitialized, chineseLayout, timerOnly;
+        int shownSeconds = -1;
+        (bool chinese, int minute, int remaining, float points, int energy, int cans, string hint) lastDisplay;
+        bool displayReady;
         XRBaseController leftController, rightController;
         readonly RoamingInactivity inactivity = new RoamingInactivity();
         float penaltyShownUntil, lastPenalty;
@@ -161,16 +164,24 @@ namespace CulturalRoaming
             if (!module || !view) return;
             panel.gameObject.SetActive(module.InChinese||module.InMalay);
             bool chinese = module.InChinese;
-            if (!layoutInitialized || chinese != chineseLayout)
+            bool praying = module.PrayerInProgress;
+            if (!layoutInitialized || chinese != chineseLayout || timerOnly != praying)
             {
                 layoutInitialized = true;
                 chineseLayout = chinese;
-                heading.fontSize = chinese ? 16f : 15f;
+                timerOnly = praying;
+                shownSeconds = -1;
+                heading.fontSize = timerOnly ? 21f : chinese ? 16f : 15f;
+                heading.rectTransform.sizeDelta = timerOnly ? new Vector2(152, 30) : new Vector2(238, 22);
+                heading.rectTransform.anchoredPosition = timerOnly ? new Vector2(14, -7) : new Vector2(16, -12);
+                heading.alignment = timerOnly ? TextAlignmentOptions.Center : TextAlignmentOptions.MidlineLeft;
+                values.gameObject.SetActive(!timerOnly);
                 values.fontSize = chinese ? 23f : 21f;
             }
             bool showingInactivity = UpdateInactivity(chinese);
-            panel.sizeDelta = new Vector2(270, (chinese ? 170 : 220) + (showingInactivity ? 25 : 0));
-            fill.gameObject.SetActive(!chinese);
+            panel.sizeDelta = timerOnly ? new Vector2(180, 44) :
+                new Vector2(270, (chinese ? 170 : 220) + (showingInactivity ? 25 : 0));
+            fill.gameObject.SetActive(!chinese && !timerOnly);
             if(chinese)ChineseMinutes=ChineseTrackSchedule.MinuteAt(module.ChineseScore.Elapsed);
             if (chinese && module.ChineseTasksActive && !(module.ChineseGuide && module.ChineseGuide.IntroOpen))
             {
@@ -191,19 +202,39 @@ namespace CulturalRoaming
             wasRunning = running;
             foreach (var mover in movers) if (mover) mover.moveSpeed = CurrentMoveSpeed;
             if (simulator) simulator.keyboardBodyTranslateMultiplier = CurrentMoveSpeed / Mathf.Max(.01f, simulator.keyboardZTranslateSpeed);
-            heading.text = chinese ? "CHINESE TRACK" : module.InMalay ? "MALAY TRACK" : "CULTURAL ROAMING";
-            int minute = Mathf.FloorToInt(GameMinutes);
-            int remaining = Mathf.CeilToInt(Mathf.Max(0f, CulturalRoamingModule.MalayRoundSeconds - module.RoundElapsedSeconds));
-            if (chinese)
+            // Avoid rebuilding and formatting identical TMP strings at headset refresh rate.
+            int minute = Mathf.FloorToInt(chinese ? ChineseMinutes : GameMinutes);
+            int remaining = Mathf.CeilToInt(Mathf.Max(0f, chinese ?
+                ChineseTrackSchedule.RoundSeconds - module.ChineseScore.Elapsed :
+                CulturalRoamingModule.MalayRoundSeconds - module.RoundElapsedSeconds));
+            // Keep the clock visible without masking the left guide. Movement, score
+            // and energy updates above continue even while the full readout is hidden.
+            float depth = Mathf.Max(1.2f, view.nearClipPlane + .1f);
+            if (timerOnly)
             {
-                int chineseMinute = Mathf.FloorToInt(ChineseMinutes);
-                int left = Mathf.CeilToInt(Mathf.Max(0f, ChineseTrackSchedule.RoundSeconds - module.ChineseScore.Elapsed));
-                values.text = $"TIME          {chineseMinute / 60:00}:{chineseMinute % 60:00}\nREMAIN    {left / 60:00}:{left % 60:00}\nKARMA      {ChineseKarma:0.#}\nQI               {Mathf.CeilToInt(ChineseQi)}%";
+                if (remaining != shownSeconds)
+                {
+                    shownSeconds = remaining;
+                    heading.text = $"REMAIN  {remaining / 60:00}:{remaining % 60:00}";
+                }
+                panel.localScale = Vector3.one * (.00124f * depth);
+                panel.localPosition = new Vector3(-.52f * depth, .2f * depth, depth);
+                return;
             }
-            else values.text = $"TIME          {minute / 60:00}:{minute % 60:00}\nREMAIN    {remaining / 60:00}:{remaining % 60:00}\nSCORE       {Score:0.#}\nSTAMINA   {Mathf.CeilToInt(Stamina)}%\nCLEANED   {CollectedCans}\n{ActionHint}";
+            heading.text = chinese ? "CHINESE TRACK" : module.InMalay ? "MALAY TRACK" : "CULTURAL ROAMING";
+            int energy = Mathf.CeilToInt(chinese ? ChineseQi : Stamina);
+            float points = chinese ? ChineseKarma : Score;
+            var display = (chinese, minute, remaining, points, energy, CollectedCans, ActionHint);
+            if (!displayReady || display != lastDisplay)
+            {
+                displayReady = true;
+                lastDisplay = display;
+                values.text = chinese
+                    ? $"TIME          {minute / 60:00}:{minute % 60:00}\nREMAIN    {remaining / 60:00}:{remaining % 60:00}\nKARMA      {points:0.#}\nQI               {energy}%"
+                    : $"TIME          {minute / 60:00}:{minute % 60:00}\nREMAIN    {remaining / 60:00}:{remaining % 60:00}\nSCORE       {points:0.#}\nSTAMINA   {energy}%\nCLEANED   {CollectedCans}\n{ActionHint}";
+            }
             fill.sizeDelta = new Vector2(238 * Stamina / 100f, 3);
             // Use visual angles so stereo aspect ratios cannot push the panel offscreen.
-            float depth = Mathf.Max(1.2f, view.nearClipPlane + .1f);
             float unit = Mathf.Tan((chinese ? 10f : 8f) * Mathf.Deg2Rad) * depth / 135f;
             panel.localScale = Vector3.one * unit;
             panel.localRotation = Quaternion.identity;

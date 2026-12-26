@@ -2,7 +2,8 @@ using UnityEngine;
 
 namespace CulturalRoaming
 {
-    [DefaultExecutionOrder(9000)]
+    // Sample the final position after simulator grounding and arena contact correction.
+    [DefaultExecutionOrder(11000)]
     internal sealed class RoamingFootsteps : MonoBehaviour
     {
         const float StepDistance = .62f;
@@ -11,8 +12,8 @@ namespace CulturalRoaming
         AudioSource source;
         AudioLowPassFilter filter;
         AudioClip[] clips;
-        Vector3 previous;
-        float progress;
+        Vector3 previous, strideOrigin;
+        float stationarySeconds;
         bool hasPosition;
         int soundIndex;
 
@@ -31,21 +32,40 @@ namespace CulturalRoaming
         {
             if (!module || !module.origin || clips == null || clips.Length == 0) return;
             var eye = module.origin.Camera.transform.position;
-            var delta = eye - previous;
+            bool walking = !module.IsTravelling && !module.IsResting && !module.PrayerInProgress &&
+                (!capsule || (capsule.enabled && capsule.isGrounded));
+            if (AdvanceStride(eye, Time.deltaTime, walking)) PlayStep(eye);
+        }
+
+        void OnDisable() => hasPosition = false;
+
+        bool AdvanceStride(Vector3 eye, float seconds, bool walking)
+        {
+            Vector3 delta = eye - previous;
             previous = eye;
-            if (!hasPosition || module.IsTravelling || module.IsResting || delta.sqrMagnitude > 1f)
+            if (!hasPosition || !walking || seconds <= 0f || delta.sqrMagnitude > 1f)
             {
                 hasPosition = true;
-                progress = 0;
-                return;
+                strideOrigin = eye;
+                stationarySeconds = 0f;
+                return false;
             }
             delta.y = 0f;
-            float distance = delta.magnitude;
-            if (distance < .22f * Time.deltaTime || (capsule && !capsule.isGrounded)) return;
-            progress += distance;
-            if (progress < StepDistance) return;
-            progress -= StepDistance;
-            PlayStep(eye);
+            float minimum = .22f * seconds;
+            if (delta.sqrMagnitude < minimum * minimum)
+            {
+                stationarySeconds += seconds;
+                if (stationarySeconds >= .2f) strideOrigin = eye;
+                return false;
+            }
+            stationarySeconds = 0f;
+            // A swivel or a lean and return covers a path but does not take a step.
+            // Preserve the overshoot for smooth cadence at different refresh rates.
+            Vector3 stride = eye - strideOrigin;
+            stride.y = 0f;
+            if (stride.sqrMagnitude < StepDistance * StepDistance) return false;
+            strideOrigin += stride.normalized * StepDistance;
+            return true;
         }
 
         void PlayStep(Vector3 eye)

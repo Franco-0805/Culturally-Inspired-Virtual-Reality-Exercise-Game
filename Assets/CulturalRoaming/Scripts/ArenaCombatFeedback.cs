@@ -47,16 +47,19 @@ namespace CulturalRoaming
             main.loop = false;
             main.playOnAwake = false;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(.11f, .24f);
-            main.startSize = new ParticleSystem.MinMaxCurve(.018f, .034f);
-            main.startColor = new Color(1f, .71f, .27f);
             main.maxParticles = 24;
+            var size = sparks.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0, 1, 1, 0));
             var shape = sparks.shape;
             shape.enabled = false;
             var emission = sparks.emission;
             emission.enabled = false;
             var render = sparks.GetComponent<ParticleSystemRenderer>();
             render.sharedMaterial = material;
+            render.renderMode = ParticleSystemRenderMode.Stretch;
+            render.velocityScale = .022f;
+            render.lengthScale = 1.2f;
             render.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
@@ -66,13 +69,29 @@ namespace CulturalRoaming
             bladeAudio.transform.position = point;
             bladeAudio.PlayOneShot(bladeTap, damaging ? .75f : .3f);
             if (!sparks.isPlaying) sparks.Play();
+            // The player sees a short silver scrape or a wider burst of hot brass.
+            // Keep the fan outside the capsule and independent of combat RNG.
+            Vector3 outward = point - duel.OpponentBody.bounds.center;
+            if (outward.sqrMagnitude < .0001f) outward = module.origin.Camera.transform.position - point;
+            outward.Normalize();
+            var right = Vector3.Cross(Mathf.Abs(outward.y) > .95f ? Vector3.forward : Vector3.up, outward).normalized;
+            var up = Vector3.Cross(outward, right);
             int count = damaging ? 10 : 4;
             for (int i = 0; i < count; i++)
+            {
+                float angle = i * (Mathf.PI * 2f / count) + .27f;
+                var radial = right * Mathf.Cos(angle) + up * Mathf.Sin(angle);
+                float variation = (i % 3) * .17f;
                 sparks.Emit(new ParticleSystem.EmitParams
                 {
                     position = point,
-                    velocity = (Random.onUnitSphere + Vector3.up * .4f) * 1.4f
+                    velocity = (outward * .42f + radial + Vector3.up * .18f) *
+                        (damaging ? 1.18f + variation : .50f + variation),
+                    startColor = damaging ? new Color(1f, .62f + variation, .21f) : new Color(.70f, .86f, 1f),
+                    startSize = damaging ? .016f : .010f,
+                    startLifetime = damaging ? .16f + variation * .16f : .11f
                 }, 1);
+            }
         }
 
         LineRenderer Line(string name,float width){var go=new GameObject(name);go.transform.SetParent(ground.transform,false);var l=go.AddComponent<LineRenderer>();l.sharedMaterial=material;l.useWorldSpace=true;l.widthMultiplier=width;l.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;l.receiveShadows=false;return l;}

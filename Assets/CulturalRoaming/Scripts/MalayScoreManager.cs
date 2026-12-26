@@ -4,7 +4,7 @@ namespace CulturalRoaming
 {
     public struct MalayScoreSnapshot
     {
-        public int cans, throws, hits, prayers, pages;
+        public int cans, throws, hits, prayers, pages, availableTurns;
         public int flyingHits, popUpHits;
         public MalayPrayerProgress.Result[] prayerResults;
         public float cleanup, kapak, prayer, quran, inactivity;
@@ -64,8 +64,9 @@ namespace CulturalRoaming
                 if (score.prayerResults[i] == MalayPrayerProgress.Result.Completed) score.prayers++;
             }
             score.prayer = score.prayers * 5f + (score.prayers == 5 ? 1f : 0f);
-            score.pages = reading ? Mathf.Clamp(reading.UniquePagesTurned, 0, 18) : 0;
-            score.quran = score.pages * .5f;
+            score.pages = reading ? reading.UniquePagesTurned : 0;
+            score.availableTurns = reading ? reading.AvailableTurns : 0;
+            score.quran = reading ? reading.BonusPoints : 0f;
             score.inactivity = inactivityPenalty;
             return score;
         }

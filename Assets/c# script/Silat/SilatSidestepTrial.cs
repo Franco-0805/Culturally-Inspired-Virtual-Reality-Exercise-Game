@@ -17,6 +17,7 @@ namespace Silat
         Vector2 position,size;
         TMP_Text mainLabel;
         float originalFontSize;
+        bool? lastLayout;
         void Start()
         {
             var original=(RectTransform)station.startButton.transform;
@@ -61,6 +62,9 @@ namespace Silat
             if(!button)return;
             if(selected&&station.training.CurrentStage==SilatTrainingSession.Stage.Unavailable)Restore();
             bool show=station.training.CurrentStage==SilatTrainingSession.Stage.Ready;
+            // All four button transforms depend only on whether the trial menu is open.
+            if (lastLayout == show) return;
+            lastLayout = show;
             button.gameObject.SetActive(show);
             var original=(RectTransform)station.startButton.transform;
             if(combinationButton)
@@ -85,6 +89,7 @@ namespace Silat
                 var punchRect=(RectTransform)punchButton.transform;punchRect.sizeDelta=new Vector2(width,size.y);punchRect.anchoredPosition=position+Vector2.right*245;
             }
         }
+        void OnEnable() { lastLayout = null; }
         void LayoutTrial(Button target,bool show,float x)
         {
             if(!target)return;

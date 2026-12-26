@@ -2,7 +2,6 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.InputSystem;
-using UnityEngine.InputSystem.Controls;
 using UnityEngine.InputSystem.XR;
 using Tracking = UnityEngine.XR.InputTrackingState;
 namespace CulturalRoaming
@@ -22,6 +21,7 @@ namespace CulturalRoaming
         TMP_Text thought, englishNote, caption;
         Material textMaterial, backMaterial;
         float thoughtUntil, ritualMinute, uprightHeight, uprightPitch, palmHeight, poseHeld;
+        PrayerHoldBar holdBar;
         GameObject palmGuide;
         ControllerHandVisuals handVisuals;
         Material guideMaterial;
@@ -80,9 +80,10 @@ namespace CulturalRoaming
                 return;
             }
             if (Time.time < thoughtUntil || (CurrentStage == "Ready" && panel.activeSelf)) return;
+            PrepareGuide();
             CurrentStage = "Ready";
             Show(("合掌礼拜", "Join your palms and make three gentle bows at your own pace."), "礼佛");
-            caption.text = "A / P to begin";
+            caption.text = "Both triggers for guidance  |  A / P to begin";
             panel.SetActive(true);
         }
 
@@ -92,7 +93,7 @@ namespace CulturalRoaming
             ritualMinute = ChineseTrackSchedule.MinuteAt(module.ChineseScore.Elapsed);
             IsActive = true;
             CompletedBows = 0;
-            input.Read(out _, out _);
+            input.Read(out _, out _, includeSimulatedControllers: true);
             SetStep(Step.JoinPalms);
             panel.SetActive(true);
             return true;
@@ -100,7 +101,7 @@ namespace CulturalRoaming
 
         void Update()
         {
-            input.Read(out _, out bool cancel);
+            input.Read(out _, out bool cancel, includeSimulatedControllers: true);
             if (!module || !module.ChineseTasksActive)
             {
                 Cancel();
@@ -132,21 +133,21 @@ namespace CulturalRoaming
             var camera = module.origin.Camera.transform;
             var head = new Pose(trackingSpace.InverseTransformPoint(camera.position),
                 Quaternion.Inverse(trackingSpace.rotation)*camera.rotation);
-            if (!guiding && TriggerHeld(left) && TriggerHeld(right) && handVisuals)
+            if (!guiding && PrayerPracticeInput.BothTriggersHeld && PrepareGuide())
             {
                 guiding = true;
                 guideForward = Vector3.forward;
-                ShowGuide(head.position, head.forward);
             }
 
             const Tracking pose = Tracking.Position | Tracking.Rotation;
             bool headTracked = HasTracking(headset, pose);
-            if (guiding && headTracked) ShowGuide(head.position, head.forward);
+            if (guiding && (headTracked || !guideAnchored)) ShowGuide(head.position, head.forward, dt);
             if (!headTracked || !HasTracking(left, pose) || !HasTracking(right, pose))
             {
                 poseHeld = poseMissed = 0;
+                holdBar.Set(0);
                 ShowAlignment(false, false);
-                Status("Tracking paused. Keep both controllers in view.");
+                Status("Keep both controllers in view.");
                 return;
             }
 
@@ -194,17 +195,13 @@ namespace CulturalRoaming
                     guideFeedback.SetFloat(Aligned,matches ? 1 : 0);
                     foreach (var renderer in renderers) if(renderer) renderer.SetPropertyBlock(guideFeedback);
                 }
-                if (matches && handVisuals) handVisuals.PulsePrayerHand(isLeft,.24f,.055f);
+                if (step == Step.JoinPalms && matches && handVisuals) handVisuals.PulsePrayerHand(isLeft,.24f,.055f);
             }
         }
 
         static bool HasTracking(TrackedDevice device, Tracking required) =>
             device != null && device.isTracked.isPressed &&
             ((Tracking)device.trackingState.ReadValue() & required) == required;
-
-        static bool TriggerHeld(XRController hand) => hand != null &&
-            (hand.TryGetChildControl<AxisControl>("trigger")?.ReadValue() >= .45f ||
-             hand.TryGetChildControl<ButtonControl>("triggerPressed")?.isPressed == true);
 
         void TickPractice(Pose head, Vector3 forward, Vector3 left, Vector3 right, bool assisted, float dt)
         {
@@ -227,17 +224,19 @@ namespace CulturalRoaming
                 Step.Bow => together && bowing,
                 _ => together && drop <= .035f && Mathf.Abs(tilt) <= 20f
             };
+            if (guiding && step != Step.JoinPalms) ShowAlignment(matches, matches);
             // A moment of controller jitter pauses confirmation instead of erasing it.
             // Separating the hands or losing tracking still resets it immediately.
             float sampleTime = Mathf.Clamp(dt,0,.05f);
             if(matches) {poseHeld+=sampleTime;poseMissed=0;}
             else {poseMissed+=sampleTime;if(!together || poseMissed>.10f)poseHeld=0;}
-            if (matches) Status($"{(step == Step.JoinPalms ? "LEFT OK | RIGHT OK" : "Movement detected")} — {Mathf.Min(100,Mathf.RoundToInt(poseHeld/HoldSeconds*100))}%");
+            holdBar.Set(poseHeld / HoldSeconds);
+            if (matches) Status(step == Step.JoinPalms ? "Palms aligned. Hold still." : "Hold this pose.");
             else if (assisted && leftAligned != rightAligned)
-                Status(leftAligned ? "Left hand aligned. Match the right hand." : "Right hand aligned. Match the left hand.");
+                Status(leftAligned ? "Left aligned. Match the right." : "Right aligned. Match the left.");
             else if (assisted) Status(leftAligned && rightAligned ? "Bring the hands a little closer together." : "Move your hands into the glowing guides.");
-            else if (!guiding && step == Step.JoinPalms) Status("Squeeze both triggers for a demonstration.");
-            else Status(together ? (step == Step.Bow ? "Lean forward gently, lowering your head and hands." : "Return to your starting height.") : "Bring your hands together.");
+            else if (!guiding && step == Step.JoinPalms) Status("Squeeze both triggers for guidance.");
+            else Status(together ? (step == Step.Bow ? "Lower your head and hands." : "Return to your starting height.") : "Bring your hands together.");
             if (!matches || poseHeld < HoldSeconds) return;
 
             if (step == Step.JoinPalms)
@@ -279,18 +278,27 @@ namespace CulturalRoaming
             if (handVisuals) handVisuals.GuidePrayerPalms(false);
         }
 
-        void ShowGuide(Vector3 head, Vector3 direction)
+        // Create the hidden meshes while the prompt is visible, before the first squeeze.
+        internal bool PrepareGuide()
         {
-            if (!palmGuide)
-            {
-                palmGuide = new GameObject("Prayer demonstration hands");
-                palmGuide.transform.SetParent(module.origin.CameraFloorOffsetObject.transform, false);
-                guideMaterial = new Material(Resources.Load<Shader>("ArenaCombat/PrayerGhost"));
-                guideFeedback = new MaterialPropertyBlock();
-                (leftGuide,rightGuide) = handVisuals.CreatePrayerHands(palmGuide.transform,guideMaterial);
-                leftGuideRenderers = leftGuide ? leftGuide.GetComponentsInChildren<Renderer>(true) : null;
-                rightGuideRenderers = rightGuide ? rightGuide.GetComponentsInChildren<Renderer>(true) : null;
-            }
+            if (palmGuide) return leftGuide && rightGuide;
+            if (!handVisuals || !handVisuals.PrayerController(true) || !handVisuals.PrayerController(false)) return false;
+            var shader = Resources.Load<Shader>("ArenaCombat/PrayerGhost");
+            if (!shader) return false;
+            palmGuide = new GameObject("Prayer demonstration hands");
+            palmGuide.SetActive(false);
+            palmGuide.transform.SetParent(module.origin.CameraFloorOffsetObject.transform, false);
+            guideMaterial = new Material(shader);
+            guideFeedback = new MaterialPropertyBlock();
+            (leftGuide,rightGuide) = handVisuals.CreatePrayerHands(palmGuide.transform,guideMaterial);
+            if (!leftGuide || !rightGuide) return false;
+            leftGuideRenderers = leftGuide.GetComponentsInChildren<Renderer>(true);
+            rightGuideRenderers = rightGuide.GetComponentsInChildren<Renderer>(true);
+            return true;
+        }
+
+        void ShowGuide(Vector3 head, Vector3 direction, float dt)
+        {
             if(!guideAnchored)
             {
                 var horizontal = Vector3.ProjectOnPlane(direction, Vector3.up);
@@ -300,37 +308,45 @@ namespace CulturalRoaming
             }
             var rotation = Quaternion.LookRotation(guideForward, Vector3.up);
             float lean = step == Step.Bow ? 18f : 0f;
-            palmGuide.transform.SetLocalPositionAndRotation(guideAnchor - Vector3.up*(step==Step.Bow ? .09f : 0),
-                rotation * Quaternion.Euler(lean, 0, 0));
-            palmGuide.SetActive(true);
-            handVisuals.GuidePrayerPalms(true);
+            // The first frame is immediately visible. Only the demonstration moves between poses.
+            float blend = palmGuide.activeSelf ? 1f - Mathf.Exp(-14f * dt) : 1f;
+            var root = palmGuide.transform;
+            root.SetLocalPositionAndRotation(
+                Vector3.Lerp(root.localPosition, guideAnchor - Vector3.up*(step == Step.Bow ? .09f : 0), blend),
+                Quaternion.Slerp(root.localRotation, rotation * Quaternion.Euler(lean, 0, 0), blend));
+            if (!palmGuide.activeSelf)
+            {
+                palmGuide.SetActive(true);
+                handVisuals.GuidePrayerPalms(true);
+            }
         }
 
         void SetStep(Step next)
         {
             step = next;
             poseHeld = poseMissed = 0;
-            if (next == Step.JoinPalms) HideGuide();
-            else if (next == Step.Rise) ShowAlignment(false,false);
+            holdBar.Set(0);
+            if (next == Step.JoinPalms) guideAnchored = false;
+            if (next != Step.Bow) ShowAlignment(false,false);
             lastStatus = null;
             int bow = CompletedBows * 2;
             switch (step)
             {
                 case Step.JoinPalms:
                     CurrentStage = "合十";
-                    instruction = "Bring your hands together in front of your chest.";
+                    instruction = "Join your palms at chest height.";
                     break;
                 case Step.Bow:
                     CurrentStage = "鞠躬";
-                    instruction = "Bow from the waist, lowering both hands gently.";
+                    instruction = "Bow gently from the waist.";
                     break;
                 default:
                     CurrentStage = "起身";
-                    instruction = "Straighten up with your hands together.";
+                    instruction = "Rise with your palms together.";
                     break;
             }
             Show(Chants[bow + (step == Step.JoinPalms ? 0 : 1)], bow < 2 ? Invocation : HeartSutra);
-            Status(step == Step.JoinPalms ? "Squeeze both triggers for a demonstration." : "Move at your own pace.");
+            Status(step == Step.JoinPalms && !guiding ? "Squeeze both triggers for guidance." : "Move at your own pace.");
         }
 
         void LateUpdate()
@@ -348,6 +364,7 @@ namespace CulturalRoaming
         {
             HideGuide();
             IsActive = false;
+            holdBar?.Set(0);
             if(!panel) return; // The camera UI may be destroyed before the zone is disabled.
             if (completed)
             {
@@ -384,13 +401,14 @@ namespace CulturalRoaming
         {
             panel=new GameObject("Buddhist inner voice",typeof(RectTransform),typeof(Canvas));var r=(RectTransform)panel.transform;r.SetParent(module.origin.Camera.transform,false);r.localPosition=new Vector3(0,.17f,.85f);r.localScale=Vector3.one*.00105f;r.sizeDelta=new Vector2(600,206);
             var canvas=panel.GetComponent<Canvas>();canvas.renderMode=RenderMode.WorldSpace;canvas.worldCamera=module.origin.Camera;canvas.sortingOrder=450;
-            var background=new GameObject("Inner voice background",typeof(RectTransform),typeof(Image));background.transform.SetParent(r,false);var br=(RectTransform)background.transform;br.sizeDelta=r.sizeDelta;var image=background.GetComponent<Image>();image.color=new Color(.02f,.035f,.025f,.65f);image.raycastTarget=false;
+            var background=new GameObject("Inner voice background",typeof(RectTransform),typeof(Image));background.transform.SetParent(r,false);var br=(RectTransform)background.transform;br.sizeDelta=r.sizeDelta;var image=background.GetComponent<Image>();image.color=new Color(.02f,.035f,.025f,.85f);image.raycastTarget=false;
             backMaterial=new Material(Shader.Find("UI/Default"));backMaterial.SetInt("unity_GUIZTestMode",(int)UnityEngine.Rendering.CompareFunction.Always);image.material=backMaterial;
             if(font){textMaterial=new Material(font.material);textMaterial.SetFloat("_ZTestMode",(float)UnityEngine.Rendering.CompareFunction.Always);}
+            holdBar = new PrayerHoldBar(r, -99, 540);
             thought=Text(r,"Inner Buddhist thought",new Vector2(0,54),new Vector2(570,78),25,font);
             englishNote=Text(r,"English chant explanation",new Vector2(0,-16),new Vector2(550,56),18,font);
             englishNote.color=new Color(.96f,.94f,.85f);
-            caption=Text(r,"Ritual stage",new Vector2(0,-73),new Vector2(570,52),16,font);caption.color=new Color(.78f,.78f,.67f);panel.SetActive(false);
+            caption=Text(r,"Ritual stage",new Vector2(0,-73),new Vector2(578,52),19,font);caption.color=new Color(.96f,.94f,.83f);panel.SetActive(false);
         }
         TMP_Text Text(Transform parent,string name,Vector2 pos,Vector2 size,float sizePoints,TMP_FontAsset font){var go=new GameObject(name,typeof(RectTransform),typeof(TextMeshProUGUI));var r=(RectTransform)go.transform;r.SetParent(parent,false);r.anchoredPosition=pos;r.sizeDelta=size;var t=go.GetComponent<TextMeshProUGUI>();if(font)t.font=font;if(textMaterial)t.fontSharedMaterial=textMaterial;t.text="";t.fontSize=sizePoints;t.color=new Color(1,.86f,.55f);t.alignment=TextAlignmentOptions.Center;t.raycastTarget=false;return t;}
         void OnDisable(){Cancel();if(panel)panel.SetActive(false);}

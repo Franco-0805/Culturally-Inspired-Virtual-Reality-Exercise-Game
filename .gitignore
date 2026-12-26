@@ -47,3 +47,7 @@ Thumbs.db
 /Documentation/FYP2/*.zip
 __pycache__/
 *.pyc
+
+# Local AI API keys
+*agent-secrets*.json
+*.secrets.json

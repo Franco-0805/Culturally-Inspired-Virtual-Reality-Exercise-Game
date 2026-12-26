@@ -23,14 +23,66 @@ public sealed class QuestTrackMeshes : IProcessSceneWithReport
     public int callbackOrder => 0;
     public void OnProcessScene(Scene scene, BuildReport report)
     {
-        if (report == null || report.summary.platform != BuildTarget.Android || scene.name != "Cultural Roaming") return;
+        if (report == null || report.summary.platform != BuildTarget.Android ||
+            (scene.name != "Cultural Roaming" && scene.name != "DragonBoat" && scene.name != "Silat scene")) return;
         if (!File.Exists(Library))
         {
             Debug.LogWarning("Quest mesh reduction skipped. This editor needs Blender's macOS meshoptimizer library.");
             return;
         }
+        InstallScenery(scene);
         var module = scene.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<CulturalRoamingModule>(true)).FirstOrDefault();
         if (module) Reduce(module);
+    }
+
+    public static QuestSceneryDetail InstallScenery(Scene scene)
+    {
+        if (!File.Exists(Library)) return null;
+        var roots = scene.GetRootGameObjects();
+        var cache = new Dictionary<Mesh,(Mesh middle,Mesh far)>();
+        var entries = new List<QuestSceneryDetail.Entry>();
+        foreach (var f in roots.SelectMany(r=>r.GetComponentsInChildren<MeshFilter>(true)))
+        {
+            var mesh = f.sharedMesh;
+            if (!mesh || mesh.vertexCount < 4000 || !f.TryGetComponent<MeshRenderer>(out var renderer)
+                || f.GetComponentInParent<LODGroup>() || renderer.isPartOfStaticBatch) continue;
+            string path = AssetDatabase.GetAssetPath(mesh);
+            bool carving = scene.name=="Silat scene" && (path.StartsWith("Assets/Colour and texture/Ceiling Wall Carving ",StringComparison.Ordinal)
+                || path=="Assets/Colour and texture/tinker 3.obj");
+            bool house = (scene.name=="Cultural Roaming" && path=="Assets/CulturalRoaming/Generated/RestaurantDoorwayClear.asset")
+                || (scene.name=="DragonBoat" && path.EndsWith("/3D traditional Malay housing model.fbx",StringComparison.Ordinal));
+            if ((!house && !carving) || mesh.blendShapeCount!=0 || mesh.bindposeCount!=0 ||
+                Enumerable.Range(0,mesh.subMeshCount).Any(i=>mesh.GetTopology(i)!=MeshTopology.Triangles)) continue;
+            var total=Triangles(mesh);
+            if (total < (house ? 500000 : 25000)) continue;
+            if (!cache.TryGetValue(mesh,out var levels))
+            {
+                // Lock open boundaries on architecture. In particular, keep the two
+                // restaurant door cutouts. No temple, mosque or pagoda is eligible.
+                uint flags=house ? 1u : 0u;
+                var middle=Simplify(mesh,total,house?350000:18000,house ? .00065f : .003f,flags,.45);
+                var far=Simplify(mesh,total,house?130000:5500,house ? .0016f : .009f,flags);
+                if (Triangles(far)>Triangles(middle)) far=middle;
+                levels=(middle,far);
+                cache.Add(mesh,levels);
+                Debug.Log($"[Scenery] {scene.name} {mesh.name} {total} -> {Triangles(middle)} -> {Triangles(far)}");
+            }
+            if (levels.far==mesh) continue;
+            // Static batching would merge the filters and prevent runtime mesh changes.
+            var editorFlags = GameObjectUtility.GetStaticEditorFlags(f.gameObject);
+            if ((editorFlags & StaticEditorFlags.BatchingStatic) != 0)
+                GameObjectUtility.SetStaticEditorFlags(f.gameObject, editorFlags & ~StaticEditorFlags.BatchingStatic);
+            entries.Add(new QuestSceneryDetail.Entry{filter=f,renderer=renderer,close=mesh,
+                middle=levels.middle,far=levels.far,nearLimit=house?7f:1.2f,farLimit=house?20f:3.2f});
+        }
+        if (entries.Count==0) return null;
+        var host=new GameObject("Quest scenery detail");
+        SceneManager.MoveGameObjectToScene(host,scene);
+        var controller=host.AddComponent<QuestSceneryDetail>();
+        var rig=roots.SelectMany(r=>r.GetComponentsInChildren<Unity.XR.CoreUtils.XROrigin>(true)).FirstOrDefault();
+        controller.Configure(entries.ToArray(),rig ? rig.Camera : null);
+        Debug.Log($"[Scenery] {scene.name} {entries.Count} renderers, {cache.Count} shared sources");
+        return controller;
     }
 
     public static void Reduce(CulturalRoamingModule module)
@@ -109,7 +161,9 @@ public sealed class QuestTrackMeshes : IProcessSceneWithReport
     static bool TryChineseDecoration(Mesh source, out (int budget, float error, float detail, float draw) profile)
     {
         string path = AssetDatabase.GetAssetPath(source);
-        if (path.Contains("/StatuesOfGenerals/"))
+        if (path.EndsWith("/BambooGarden/Bamboo.fbx", StringComparison.Ordinal))
+            profile = (14500, .006f, 5f, 35f);
+        else if (path.Contains("/StatuesOfGenerals/"))
             profile = (9500, .045f, 2.25f, 29f);
         else if (path.Contains("/chinese-porcelain-famille-rose-vase-2/"))
             profile = (30000, .035f, 1.35f, 18f);
@@ -159,14 +213,15 @@ public sealed class QuestTrackMeshes : IProcessSceneWithReport
 
     static long Triangles(Mesh mesh) => Enumerable.Range(0, mesh.subMeshCount).Sum(i => (long)mesh.GetIndexCount(i)/3);
 
-    static Mesh Simplify(Mesh source, long total, int budget = 24000, float error = .012f)
+    static Mesh Simplify(Mesh source, long total, int budget = 24000, float error = .012f,
+        uint flags = 0, double maxFraction = .18)
     {
         var positions = source.vertices;
         if (positions.Length == 0) return source;
         var keep = new List<int>();
         var remap = new int[positions.Length];
         var parts = new int[source.subMeshCount][];
-        double fraction = Math.Min(.18, (double)budget / total);
+        double fraction = Math.Min(maxFraction, (double)budget / total);
         for (int i=0; i<parts.Length; i++)
         {
             var indices = source.GetTriangles(i);
@@ -175,7 +230,7 @@ public sealed class QuestTrackMeshes : IProcessSceneWithReport
                 int target = 3 * Math.Max(500, (int)(indices.Length / 3 * fraction));
                 var output = new int[indices.Length];
                 int n = (int)meshopt_simplify(output, indices, (UIntPtr)indices.Length, positions,
-                    (UIntPtr)positions.Length, (UIntPtr)12, (UIntPtr)target, error, 0, out _).ToUInt64();
+                    (UIntPtr)positions.Length, (UIntPtr)12, (UIntPtr)target, error, flags, out _).ToUInt64();
                 if (n >= 3 && n < indices.Length && n%3 == 0)
                 {
                     Array.Resize(ref output,n);

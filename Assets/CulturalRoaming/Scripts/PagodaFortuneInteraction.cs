@@ -75,7 +75,7 @@ namespace CulturalRoaming
         void Update()
         {
             if(!module||!instructionPanel)return;
-            prayerInput.Read(out bool confirm,out bool cancel);
+            bool confirm = prayerInput.ReadDevotionStart(out bool cancel);
             bool active=module.ChineseTasksActive;
             var camera=module.origin.Camera.transform;var delta=camera.position-prayerAnchor.position;float horizontal=new Vector2(delta.x,delta.z).magnitude;
             if(!active){if(wasChinese)ResetActivity();instructionPanel.SetActive(false);readingPanel.SetActive(false);wasChinese=false;return;}wasChinese=true;
@@ -89,9 +89,10 @@ namespace CulturalRoaming
                 case Phase.AwaitPrayer:
                     bool empty = !interactors.Any(i => i && i.hasSelection);
                     bool canBegin = inside && !requireExit && empty && !(module.ChineseGuide && module.ChineseGuide.IsOpen);
+                    if (canBegin) presentation.PrepareGuide();
                     if (canBegin && confirm) BeginPrayer();
                     SetPrompt(requireExit ? "Step out of the golden area before trying again." :
-                        canBegin ? "Press A / P to begin three bows of respect." :
+                        canBegin ? "Squeeze both triggers for guided bows, or press A / P." :
                         "Enter the golden rectangle with empty hands to begin.");
                     break;
                 case Phase.Praying:

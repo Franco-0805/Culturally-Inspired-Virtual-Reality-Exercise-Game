@@ -25,10 +25,13 @@ public sealed class WauGroundPreparation : MonoBehaviour
     private Mesh outline;
     private Material outlineMaterial;
     private bool aligned, rayGrab;
+    private float guideDepth;
+    private string placementHint;
     private Vector3 grabOffset, rayPlaneOffset;
     private Quaternion gripOffset;
     private static readonly Color OutlineColor = new Color(1f,.78f,.38f);
     private static readonly Color AlignedColor = new Color(.30f,1f,.53f);
+    private const float TraySurface = 1.046f;
     private WauPhysicsControl kite;
     private Collider kiteCollider;
     private WauGuideCompanion guide;
@@ -44,16 +47,8 @@ public sealed class WauGroundPreparation : MonoBehaviour
     public bool IsAssembled => nextPart == WauAssemblyModel.Names.Length;
     public bool IsAtLaunchStand { get; private set; }
     public bool IsBeingDelivered => IsAssembled && !IsAtLaunchStand;
-    public string Instruction
-    {
-        get
-        {
-            if (IsAssembled) return "Follow Kyle as he carries the Wau to the outdoor cradle.";
-            if (fitting) return FitInstructions[nextPart];
-            if (heldPiece != null) return aligned ? "Aligned. Release to fit." : FitInstructions[nextPart] + " Match the dashed outline.";
-            return $"Pick up the {WauAssemblyModel.Names[nextPart].ToLowerInvariant()} ({nextPart + 1}/{WauAssemblyModel.Names.Length}).";
-        }
-    }
+    public bool ReadyToFit => aligned && heldPiece != null && !fitting;
+    public string Instruction { get; private set; }
 
     public void Configure(Transform workbench, Transform stand, WauPhysicsControl playerKite, GameObject playButton,
         TMP_FontAsset font, Material wood, Material paper, Material cord, WauGuideCompanion companion)
@@ -91,15 +86,20 @@ public sealed class WauGroundPreparation : MonoBehaviour
         supplyTarget = supply.gameObject.AddComponent<BoxCollider>();
         supplyTarget.isTrigger = true;
         supplyTarget.size = new Vector3(.59f, .94f, .18f);
-        supplyLabel = Label("Part label", bench, font);
-        supplyLabel.transform.localPosition = new Vector3(-.91f, 1.041f, -.735f);
-        supplyLabel.transform.localRotation = Quaternion.Euler(54f, 0f, 0f);
         matMaterial = new Material(cord) { color = new Color(.145f,.228f,.210f), mainTexture = null };
         matMaterial.SetFloat("_Glossiness", .07f);
         Piece(bench, "Assembly mat", new Vector3(.34f, 1.003f, -.27f),
             new Vector3(1.25f,.019f,.96f), matMaterial);
-        Piece(bench, "Parts tray felt", new Vector3(-.91f, 1.042f, -.27f),
+        Piece(bench, "Parts tray felt", new Vector3(-.91f, TraySurface - .004f, -.27f),
             new Vector3(1.16f,.008f,.95f), matMaterial);
+
+        // Fix the legend to the tray lip. Its whole face sits above the felt even at a shallow viewing angle.
+        var plaque = Piece(bench, "Parts tray label plate", new Vector3(-.91f, TraySurface + .014f, -.764f),
+            new Vector3(.82f, .084f, .018f), matMaterial);
+        plaque.localRotation = Quaternion.Euler(54f, 0f, 0f);
+        supplyLabel = Label("Part label", bench, font);
+        supplyLabel.transform.SetLocalPositionAndRotation(
+            plaque.localPosition + plaque.localRotation * (Vector3.back * .011f), plaque.localRotation);
 
         outlineMaterial = new Material(Shader.Find("Sprites/Default"));
         var guideOutline = new GameObject("Dashed assembly outline");
@@ -136,9 +136,13 @@ public sealed class WauGroundPreparation : MonoBehaviour
         rayGrab = useRay;
         grabOffset = Quaternion.Inverse(handRotation) * (heldPiece.position - ray.origin);
         gripOffset = Quaternion.Inverse(handRotation) * heldPiece.rotation;
-        rayPlaneOffset = heldPiece.position - (TryProject(ray, out var point) ? point : ray.origin);
+        // Preserve the selected point in the plane. Tray height and the depth of the
+        // bowed parts must not count against the player's placement tolerance.
+        rayPlaneOffset = Vector3.ProjectOnPlane(
+            heldPiece.position - (TryProject(ray, out var point) ? point : ray.origin), jig.forward);
         supplyTarget.enabled = false;
         supplyLabel.text = "MATCH THE DASHED OUTLINE";
+        Instruction = placementHint;
     }
 
     public void MoveHeld(Ray ray, Quaternion handRotation)
@@ -166,12 +170,24 @@ public sealed class WauGroundPreparation : MonoBehaviour
         bool fittingBridle = nextPart == model.Pieces.Length - 1;
         float distanceTolerance = fittingBridle ? .22f : .085f;
         float angleTolerance = fittingBridle ? 65f : 16f;
-        bool fits = Vector3.Distance(position + rotation * centre, jig.TransformPoint(centre)) < distanceTolerance &&
-            Quaternion.Angle(rotation, jig.rotation) < angleTolerance;
+        float distance = Vector3.Distance(position + rotation * centre, jig.TransformPoint(centre));
+        float angle = Quaternion.Angle(rotation, jig.rotation);
+        // Keep the original entry tolerances. A small exit margin prevents the
+        // release cue from flickering with hand tremor or controller noise.
+        bool fits = distance < distanceTolerance + (aligned ? .012f : 0f) &&
+                    angle < angleTolerance + (aligned ? 3f : 0f);
         SetAligned(fits);
-        float attraction = fittingBridle ? .75f : .48f;
-        heldPiece.SetPositionAndRotation(fits ? Vector3.Lerp(position, jig.position, attraction) : position,
-            fits ? Quaternion.Slerp(rotation, jig.rotation, attraction) : rotation);
+        if (rayGrab)
+        {
+            // Lift the part clear of the raised tray during a ray drag. Fade the
+            // lift near the jig, keeping it independent of the alignment test.
+            float lift = TraySurface + .035f + model.PieceBounds[nextPart].max.z - jig.localPosition.y;
+            position += bench.up * Mathf.SmoothStep(0f, lift, distance / .14f);
+        }
+        float error = Mathf.Max(distance / distanceTolerance, angle / angleTolerance);
+        float attraction = fits ? Mathf.SmoothStep(fittingBridle ? .75f : .48f, 0f, Mathf.InverseLerp(.55f, 1.2f, error)) : 0f;
+        heldPiece.SetPositionAndRotation(Vector3.Lerp(position, jig.position, attraction),
+            Quaternion.Slerp(rotation, jig.rotation, attraction));
     }
 
     public void Release(bool tracked)
@@ -196,21 +212,36 @@ public sealed class WauGroundPreparation : MonoBehaviour
 
     private void SetAligned(bool value)
     {
+        if (aligned == value) return;
         aligned = value;
         outlineMaterial.color = value ? AlignedColor : OutlineColor;
+        supplyLabel.color = value ? AlignedColor : OutlineColor;
+        supplyLabel.text = value ? "RELEASE TO FIT" : "MATCH THE DASHED OUTLINE";
+        Instruction = value ? "Aligned. Release to fit." : placementHint;
     }
 
     private void ShowPart()
     {
         var part = model.Pieces[nextPart];
         var bounds = model.PieceBounds[nextPart];
+        // Seat even the tall bridle on the felt rather than burying its ends.
+        Vector3 tray = supply.localPosition;
+        tray.y = TraySurface + bounds.extents.z;
+        supply.localPosition = tray;
         part.SetPositionAndRotation(supply.TransformPoint(-bounds.center), supply.rotation);
         part.gameObject.SetActive(true);
         supplyTarget.size = bounds.size + new Vector3(.09f,.09f,.10f);
         supplyTarget.enabled = true;
+        // Negative jig Z points up. Project the outline just above the fitted
+        // material, without following the bridle up into the air.
+        guideDepth = Mathf.Min(guideDepth, Mathf.Max(-.062f, bounds.min.z - .007f));
         DrawOutline(model.GuidePaths[part]);
-        SetAligned(false);
+        aligned = false;
+        outlineMaterial.color = OutlineColor;
+        supplyLabel.color = new Color(1f,.94f,.74f);
         supplyLabel.text = $"{nextPart + 1}/{WauAssemblyModel.Names.Length}   {WauAssemblyModel.Names[nextPart].ToUpperInvariant()}";
+        placementHint = FitInstructions[nextPart] + " Match the dashed outline.";
+        Instruction = $"Pick up the {WauAssemblyModel.Names[nextPart].ToLowerInvariant()} ({nextPart + 1}/{WauAssemblyModel.Names.Length}).";
     }
 
     private void DrawOutline(List<Vector3[]> paths)
@@ -223,6 +254,7 @@ public sealed class WauGroundPreparation : MonoBehaviour
             for (int i = 1; i < path.Length; i++)
             {
                 Vector3 start = path[i - 1], end = path[i];
+                start.z = end.z = guideDepth;
                 float length = Vector3.Distance(start,end);
                 Vector3 normal = Vector3.Cross(end - start, Vector3.forward).normalized * .004f;
                 for (float offset = 0; offset < length;)
@@ -231,8 +263,8 @@ public sealed class WauGroundPreparation : MonoBehaviour
                     float step = Mathf.Min(length - offset, (visible ? .021f : .035f) - phase);
                     if (visible && step > .0001f)
                     {
-                        Vector3 a = Vector3.Lerp(start,end,offset / length) - Vector3.forward * .024f;
-                        Vector3 b = Vector3.Lerp(start,end,(offset + step) / length) - Vector3.forward * .024f;
+                        Vector3 a = Vector3.Lerp(start,end,offset / length);
+                        Vector3 b = Vector3.Lerp(start,end,(offset + step) / length);
                         int first = vertices.Count;
                         vertices.Add(a + normal);
                         vertices.Add(a - normal);
@@ -258,7 +290,8 @@ public sealed class WauGroundPreparation : MonoBehaviour
     private IEnumerator FitPart()
     {
         fitting = true;
-        outline.Clear();
+        supplyLabel.text = "FITTED";
+        Instruction = "Part fitted.";
         Vector3 from = heldPiece.localPosition;
         Quaternion fromRotation = heldPiece.localRotation;
         for (float t = 0; t < 1f; t += Time.deltaTime / .17f)
@@ -269,6 +302,7 @@ public sealed class WauGroundPreparation : MonoBehaviour
             yield return null;
         }
         heldPiece.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+        outline.Clear();
         heldPiece.localScale = Vector3.one;
         heldPiece = null;
         nextPart++;
@@ -280,6 +314,7 @@ public sealed class WauGroundPreparation : MonoBehaviour
         }
 
         supplyLabel.text = "WAU COMPLETE";
+        Instruction = "Follow Kyle as he carries the Wau to the outdoor cradle.";
         yield return Deliver();
     }
 
@@ -363,9 +398,10 @@ public sealed class WauGroundPreparation : MonoBehaviour
     {
         var text = new GameObject(label).AddComponent<TextMeshPro>();
         text.transform.SetParent(parent, false);
-        text.rectTransform.sizeDelta = new Vector2(.58f,.09f);
+        text.rectTransform.sizeDelta = new Vector2(.78f,.073f);
         text.font = font;
-        text.fontSize = .33f;
+        text.fontSize = .44f;
+        text.enableWordWrapping = false;
         text.alignment = TextAlignmentOptions.Center;
         text.color = new Color(1f,.94f,.74f);
         return text;

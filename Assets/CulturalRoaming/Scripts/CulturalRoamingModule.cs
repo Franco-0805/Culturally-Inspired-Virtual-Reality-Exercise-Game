@@ -22,6 +22,8 @@ namespace CulturalRoaming
         public bool InMalay { get; private set; }
         public bool InChinese { get; private set; }
         bool chineseSelected;
+        readonly System.Collections.Generic.List<CharacterController> travelControllers =
+            new System.Collections.Generic.List<CharacterController>();
         public ChineseScoreManager ChineseScore {get;private set;}
         ChineseResultsPanel chineseResults;
         public bool IsTravelling => busy;
@@ -172,15 +174,18 @@ namespace CulturalRoaming
         }
         public void ReturnToHub() { if (!busy && (InMalay || InChinese)) {if(InChinese)ChineseScore.End(false); if(InMalay)StartCoroutine(FinishMalayRound(true));else StartCoroutine(Travel(false));} }
         public void ExpireChineseRound(){if(!ChineseTasksActive)return;ChineseScore.End(true);if(chineseFood&&chineseFood.Presentation)chineseFood.Presentation.Cancel();}
+        internal bool PrayerInProgress =>
+            (guidedPrayer && guidedPrayer.IsActive) ||
+            (buddhistPrayer && buddhistPrayer.Presentation && buddhistPrayer.Presentation.IsActive) ||
+            (pagodaFortune && pagodaFortune.PrayerActive);
+
         internal bool CountsInactivity
         {
             get
             {
-                if (busy || IsResting || (guidedPrayer && guidedPrayer.IsActive)) return false;
+                if (busy || IsResting || PrayerInProgress) return false;
                 if (InMalay) return RoundElapsedSeconds < MalayRoundSeconds && (!welcome || !welcome.IsOpen);
-                if (!ChineseTasksActive || (ChineseGuide && ChineseGuide.IsOpen) ||
-                    (buddhistPrayer && buddhistPrayer.GestureActive) || (pagodaFortune && pagodaFortune.PrayerActive))
-                    return false;
+                if (!ChineseTasksActive || (ChineseGuide && ChineseGuide.IsOpen)) return false;
                 if (!arenaDefeat) arenaDefeat = GetComponent<ArenaPlayerDefeat>();
                 return !arenaDefeat || !arenaDefeat.IsDowned;
             }
@@ -270,12 +275,18 @@ namespace CulturalRoaming
             }
             if (toChinese && hud) { ChineseScore.Begin();hud.ResetChineseClock(); if (chineseFood) chineseFood.ResetSession(); if (chineseDevotion) chineseDevotion.ResetSession(); }
             var spawn=toChinese ? chineseSpawn : toMalay ? malaySpawn : hubSpawn;
-            var controllers=origin.GetComponentsInChildren<CharacterController>();
-            foreach(var c in controllers)c.enabled=false;
+            // Only restore collision components which were enabled before this move.
+            origin.GetComponentsInChildren(false, travelControllers);
+            for (int i = travelControllers.Count - 1; i >= 0; i--)
+            {
+                if (travelControllers[i].enabled) travelControllers[i].enabled = false;
+                else travelControllers.RemoveAt(i);
+            }
             origin.MatchOriginUpCameraForward(Vector3.up,spawn.forward);
             origin.MoveCameraToWorldLocation(spawn.position+Vector3.up*origin.CameraInOriginSpaceHeight);
             Physics.SyncTransforms();
-            foreach(var c in controllers)c.enabled=true;
+            foreach (var controller in travelControllers) if (controller) controller.enabled = true;
+            travelControllers.Clear();
             InMalay=toMalay;
             InChinese=entering && toChinese;
             if (!toMalay && dayNight) dayNight.RestartDay();

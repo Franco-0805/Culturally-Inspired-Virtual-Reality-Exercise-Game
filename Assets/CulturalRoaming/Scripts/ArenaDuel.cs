@@ -69,6 +69,23 @@ namespace CulturalRoaming
         public bool BlocksHeldSword => Active && monkBody && monkBody.enabled;
         public bool CanPlayerAttack => Active && !escaped && !PlayerDowned && playerEnergy>0 && monkEnergy>0;
         public bool ReceiveSwordQiHit(){if(!CanPlayerAttack||phase!=Phase.Fighting)return false;DamageMonk(18f);RefreshPanel();return true;}
+        public static void InstallArenaFloor(GameObject arena)
+        {
+            // The stage is an imported visual mesh without physical surfaces.
+            if(!arena.GetComponentInChildren<Collider>())foreach(var f in arena.GetComponentsInChildren<MeshFilter>())if(f.sharedMesh){var c=f.gameObject.AddComponent<MeshCollider>();c.sharedMesh=f.sharedMesh;}
+            // Solid top beneath the decorative stage mesh prevents the XR controller falling through gaps.
+            var floorSupport=new GameObject("Arena solid floor");floorSupport.transform.position=new Vector3((Left+Right)*.5f,Floor-.12f,(Back+Front)*.5f);var floorBox=floorSupport.AddComponent<BoxCollider>();floorBox.size=new Vector3(Right-Left,.24f,Front-Back);
+            // Bridge the 34.5 cm risers without raising the XR rig's step limit elsewhere.
+            // The upper face starts inside the terrain and meets the solid deck at its lip.
+            var foot = new Vector3(535.85f, 4.78f, (Back + Front) * .5f);
+            var lip = new Vector3(Left, Floor + .025f, foot.z);
+            var ramp = new GameObject("Arena stair support").AddComponent<BoxCollider>();
+            ramp.transform.SetParent(floorSupport.transform, false);
+            ramp.transform.rotation = Quaternion.FromToRotation(Vector3.right, lip - foot);
+            ramp.size = new Vector3(Vector3.Distance(foot, lip), .16f, 3.62f);
+            ramp.transform.position = (foot + lip) * .5f - ramp.transform.up * (ramp.size.y * .5f);
+        }
+
         public void Initialize(CulturalRoamingModule owner,ArenaSwordInteraction weapon)
         {
             module=owner;sword=weapon;cameraView=owner.origin.Camera;playerController=owner.origin.GetComponent<CharacterController>();
@@ -84,19 +101,7 @@ namespace CulturalRoaming
             guardian = go.AddComponent<BronzeGuardian>();
             guardian.Initialize(this,arena.transform);
             guardian.Motion.PoseSampled+=ProcessOpponentStrike;
-            // The stage is an imported visual mesh without physical surfaces.
-            if(!arena.GetComponentInChildren<Collider>())foreach(var f in arena.GetComponentsInChildren<MeshFilter>())if(f.sharedMesh){var c=f.gameObject.AddComponent<MeshCollider>();c.sharedMesh=f.sharedMesh;}
-            // Solid top beneath the decorative stage mesh prevents the XR controller falling through gaps.
-            var floorSupport=new GameObject("Arena solid floor");floorSupport.transform.position=new Vector3((Left+Right)*.5f,Floor-.12f,(Back+Front)*.5f);var floorBox=floorSupport.AddComponent<BoxCollider>();floorBox.size=new Vector3(Right-Left,.24f,Front-Back);
-            // Bridge the 34.5 cm risers without raising the XR rig's step limit elsewhere.
-            // The upper face starts inside the terrain and meets the solid deck at its lip.
-            var foot = new Vector3(535.85f, 4.78f, (Back + Front) * .5f);
-            var lip = new Vector3(Left, Floor + .025f, foot.z);
-            var ramp = new GameObject("Arena stair support").AddComponent<BoxCollider>();
-            ramp.transform.SetParent(floorSupport.transform, false);
-            ramp.transform.rotation = Quaternion.FromToRotation(Vector3.right, lip - foot);
-            ramp.size = new Vector3(Vector3.Distance(foot, lip), .16f, 3.62f);
-            ramp.transform.position = (foot + lip) * .5f - ramp.transform.up * (ramp.size.y * .5f);
+            InstallArenaFloor(arena);
             monkRigidbody=go.GetComponent<Rigidbody>();if(!monkRigidbody)monkRigidbody=go.AddComponent<Rigidbody>();monkRigidbody.isKinematic=true;monkRigidbody.useGravity=false;monkRigidbody.interpolation=RigidbodyInterpolation.Interpolate;
             var collision=new GameObject("Monk collision body");collision.transform.SetParent(monk,false);var scale=monk.lossyScale;
             collision.transform.localScale=new Vector3(1/Mathf.Max(.001f,Mathf.Abs(scale.x)),1/Mathf.Max(.001f,Mathf.Abs(scale.y)),1/Mathf.Max(.001f,Mathf.Abs(scale.z)));
@@ -437,9 +442,11 @@ namespace CulturalRoaming
         }
         internal void HeldBladeContact(Vector3 point, float speed, IXRSelectInteractor holder)
         {
-            if (!CanPlayerAttack || speed < .16f || Time.time < bladeCueAt) return;
-            bladeCueAt = Time.time + .16f;
+            if (!CanPlayerAttack || speed < .16f) return;
             bool damaging = phase == Phase.Fighting && speed >= .35f && Time.time >= nextSwordHit;
+            // A light tap may suppress another tap, but never a fresh legal strike.
+            if (!damaging && Time.time < bladeCueAt) return;
+            bladeCueAt = Time.time + .16f;
             feedback.PlayBladeContact(point, damaging);
             if (holder is XRBaseControllerInteractor controller && controller.xrController)
                 controller.xrController.SendHapticImpulse(damaging ? .62f : .22f, damaging ? .085f : .040f);

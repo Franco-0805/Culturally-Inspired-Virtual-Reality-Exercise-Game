@@ -76,7 +76,7 @@ namespace CulturalRoaming
         {
             if (!bubble || !module || !module.InMalay) return;
             teaching = true;
-            ShowMessage("Look down at the Quran in front of you. Point at a page and select it to turn it.", 12f);
+            ShowMessage("Read the right page first. Select the left page to turn forward, or the right page to go back.", 12f);
             if (animator && animator.HasState(0, Animator.StringToHash("Talking")))
             {
                 animator.SetBool("Walking", false);
